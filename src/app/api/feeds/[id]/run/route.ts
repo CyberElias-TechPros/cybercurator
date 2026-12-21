@@ -1,0 +1,17 @@
+import { NextResponse } from "next/server";
+import { runFeed } from "../../../../../engine/pipeline";
+import { isAuthed, err } from "@/lib/api-helpers";
+
+export const dynamic = "force-dynamic";
+
+// POST /api/feeds/[id]/run — run this feed through the pipeline now
+export async function POST(req: Request, ctx: { params: Promise<{ id: string }> }) {
+  if (!isAuthed(req)) return err(401, "Not authenticated");
+  const { id } = await ctx.params;
+  const feedId = parseInt(id, 10);
+  if (!Number.isFinite(feedId)) return err(400, "Bad feed id");
+
+  const summary = await runFeed(feedId);
+  if (!summary) return err(404, "Feed not found or inactive");
+  return NextResponse.json(summary);
+}

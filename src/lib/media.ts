@@ -1,0 +1,146 @@
+import fs from "node:fs";
+import path from "node:path";
+import { createHash, createHmac } from "node:crypto";
+import { getSettings } from "./settings";
+
+/**
+ * Media storage abstraction.
+ *
+ * - "r2":    uploads via Cloudflare R2's S3-compatible API. SigV4 signing is
+ *            implemented directly with node:crypto (no SDK dependency).
+ *            Public URLs come from R2_PUBLIC_BASE (a custom domain bound to
+ *            the bucket, or an R2 public-access base).
+ * - "local": writes into public/media so Next serves them directly.
+ */
+
+export interface StoredMedia {
+  url: string;
+  key: string; // bucket key or relative path
+  bytes: number;
+  mime: string;
+  storage: "r2" | "local";
+}
+
+export async function uploadMedia(
+  bytes: ArrayBuffer,
+  mime: string,
+  key: string
+): Promise<StoredMedia> {
+  const s = getSettings();
+  if (s.mediaStorage === "r2") {
+    try {
+      const result = await r2Put(bytes, mime, key);
+      return { ...result, storage: "r2" as const };
+    } catch (e) {
+      console.error(`[media] R2 upload failed (${key}), falling back to local:`, (e as Error).message);
+      const local = localPut(bytes, key, mime);
+      return { ...local, storage: "local" };
+    }
+  }
+  const local = localPut(bytes, key, mime);
+  return { ...local, storage: "local" as const };
+}
+
+// --- Local --------------------------------------------------------------
+function localPut(bytes: ArrayBuffer, key: string, mime: string) {
+  const cleanKey = key.replace(/[^a-zA-Z0-9/_.-]/g, "_");
+  const dest = path.join(process.cwd(), "public", "media", cleanKey);
+  fs.mkdirSync(path.dirname(dest), { recursive: true });
+  fs.writeFileSync(dest, Buffer.from(bytes));
+  const keyOnly = cleanKey.includes("/") ? cleanKey.slice(cleanKey.indexOf("/") + 1) : cleanKey;
+  const url = `/media/${keyOnly.split("/").join("/")}`;
+  return {
+    url,
+    key: `local:${cleanKey}`,
+    bytes: bytes.byteLength,
+    mime,
+  };
+}
+
+// --- R2 / S3 SigV4 ------------------------------------------------------
+function r2Credentials() {
+  const s = getSettings();
+  const endpoint = (process.env.R2_ENDPOINT || s.ollamaBaseUrl ? process.env.R2_ENDPOINT : "");
+  const bucket = process.env.R2_BUCKET;
+  const accessKeyId = process.env.R2_ACCESS_KEY_ID;
+  const secret = process.env.R2_SECRET_ACCESS_KEY;
+  const publicBase = process.env.R2_PUBLIC_BASE || "";
+  if (!endpoint || !bucket || !accessKeyId || !secret) {
+    throw new Error("R2 credentials missing (R2_ENDPOINT, R2_BUCKET, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY)");
+  }
+  return { endpoint, bucket, accessKeyId, secret, publicBase };
+}
+
+function sha256hex(data: Buffer | string): string {
+  return createHash("sha256").update(data).digest("hex");
+}
+
+function hmac(key: Buffer | string, data: string): Buffer {
+  return createHmac("sha256", key).update(data).digest();
+}
+
+async function r2Put(bytes: ArrayBuffer, mime: string, key: string): Promise<StoredMedia> {
+  const { endpoint, bucket, accessKeyId, secret, publicBase } = r2Credentials();
+  const body = Buffer.from(bytes);
+  const cleanKey = key.replace(/[^a-zA-Z0-9/_.-]/g, "_");
+
+  const date = new Date();
+  const amzDate = date.toISOString().replace(/[:-]|\.\d{3}/g, ""); // 20250101T000000Z
+  const dateStamp = amzDate.slice(0, 8);
+  const region = "auto";
+
+  const payloadHash = sha256hex(body);
+  const host = new URL(endpoint).host;
+  const path = `/${bucket}/${cleanKey}`;
+
+  const canonicalHeaders =
+    `host:${host}\nx-amz-content-sha256:${payloadHash}\nx-amz-date:${amzDate}\n`;
+  const signedHeaders = "host;x-amz-content-sha256;x-amz-date";
+  const canonicalRequest = [
+    "PUT",
+    path,
+    "",
+    canonicalHeaders,
+    signedHeaders,
+    payloadHash,
+  ].join("\n");
+
+  const scope = `${dateStamp}/${region}/s3/aws4_request`;
+  const stringToSign = [
+    "AWS4-HMAC-SHA256",
+    amzDate,
+    scope,
+    sha256hex(canonicalRequest),
+  ].join("\n");
+
+  let k = hmac("AWS4" + secret, dateStamp);
+  k = hmac(k, region);
+  k = hmac(k, "s3");
+  k = hmac(k, "aws4_request");
+  const signature = hmac(k, stringToSign).toString("hex");
+
+  const url = `${endpoint.replace(/\/$/, "")}${path}`;
+  const res = await fetch(url, {
+    method: "PUT",
+    headers: {
+      "Content-Type": mime,
+      "x-amz-date": amzDate,
+      "x-amz-content-sha256": payloadHash,
+      Authorization: `AWS4-HMAC-SHA256 Credential=${accessKeyId}/${scope}, SignedHeaders=${signedHeaders}, Signature=${signature}`,
+    },
+    body,
+  });
+  if (!res.ok) {
+    const text = await res.text().catch(() => "");
+    throw new Error(`R2 PUT failed: ${res.status} ${text.slice(0, 200)}`);
+  }
+
+  const base = publicBase || `${endpoint.replace(/\/$/, "")}/${bucket}`;
+  return {
+    url: `${base.replace(/\/$/, "")}/${cleanKey}`,
+    key: `r2:${cleanKey}`,
+    bytes: body.byteLength,
+    mime,
+    storage: "r2" as const,
+  };
+}

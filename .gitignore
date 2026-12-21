@@ -1,0 +1,24 @@
+# Dependencies
+node_modules/
+
+# Next.js
+.next/
+out/
+next-env.d.ts
+
+# Local data (SQLite DB + uploaded media)
+data/
+public/media/
+
+# Environment / secrets
+.env
+.env.local
+.env.*.local
+
+# Build artifacts & logs
+*.tsbuildinfo
+*.log
+
+# OS
+.DS_Store
+Thumbs.db
