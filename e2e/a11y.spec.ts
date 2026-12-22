@@ -13,8 +13,11 @@ async function expectNoSerious(page: Page) {
     (v) => v.impact === "serious" || v.impact === "critical"
   );
   const ids = blocking.map((v) => {
-    const tgt = v.nodes[0]?.target?.join(" ") ?? "?";
-    return `${v.id} (${v.nodes.length} node(s)): ${tgt}`;
+    const tgts = v.nodes
+      .slice(0, 6)
+      .map((n) => n.target?.join(" ") ?? "?")
+      .join(" | ");
+    return `${v.id} (${v.nodes.length} node(s)): ${tgts}`;
   });
   expect(ids, `Serious/critical axe violations: ${ids.join(" | ") || "none"}`).toEqual([]);
 }
