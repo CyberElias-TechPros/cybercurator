@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
-      DATA_DIR: ${{ runner.temp }}/cc-e2e-data
+      DATA_DIR: .e2e-data
       ADMIN_TOKEN: e2e-ci-token
       NEXT_PUBLIC_SITE_URL: http://127.0.0.1:3100
     steps:
