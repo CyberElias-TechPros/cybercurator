@@ -14,7 +14,7 @@ import "./globals.css";
 
 const SITE_NAME = "APK Vault";
 const SITE_DESCRIPTION =
-  "Download free Android APKs, mods and games — plus the freshest app and mobile-gaming stories, curated from top feeds, rewritten clean, and published daily.";
+  "Download free Android APKs, mods and games — plus the latest app and mobile-gaming stories, published daily with full source credit.";
 const SITE_TAGLINE = "Free Android APKs & Games";
 
 export const metadata: Metadata = {
@@ -88,7 +88,7 @@ export const siteJsonLd = {
       "@id": `${SITE_URL}/#website`,
       url: `${SITE_URL}/`,
       name: SITE_NAME,
-      alternateName: ["APKVault", "CyberCurator"],
+      alternateName: "APKVault",
       publisher: { "@id": `${SITE_URL}/#org` },
       potentialAction: {
         "@type": "SearchAction",

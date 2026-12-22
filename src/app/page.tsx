@@ -160,17 +160,6 @@ export default async function Home({
                     <option value="popular">Most read</option>
                   </select>
                 </div>
-                <div>
-                  <label htmlFor="hero-provider" className={labelCls}>AI provider</label>
-                  <select id="hero-provider" name="provider" defaultValue={provider ?? ""} className={selectCls}>
-                    <option value="">Any spinner</option>
-                    {providerRows.map((r) => (
-                      <option key={r.llm_provider} value={r.llm_provider}>
-                        {r.llm_provider}
-                      </option>
-                    ))}
-                  </select>
-                </div>
               </div>
 
               {showFeatured && featured && (
@@ -202,7 +191,7 @@ export default async function Home({
             <p className="eyebrow">{total.toLocaleString()} result{total === 1 ? "" : "s"}</p>
             <div className="mt-2 flex flex-wrap items-end justify-between gap-3">
               <h1 className="font-display max-w-2xl text-[clamp(1.9rem,5vw,3rem)] font-bold uppercase leading-[1.02]">
-                {q?.trim() ? <>Results for “{q.trim()}”</> : category ?? provider ?? "Filtered stories"}
+                {q?.trim() ? <>Results for “{q.trim()}”</> : category ?? "Filtered stories"}
               </h1>
               <Link href="/" className="btn btn-outline btn-pill btn-sm">Clear filters</Link>
             </div>
@@ -216,7 +205,7 @@ export default async function Home({
                 className="field min-w-0 flex-1 !rounded-full"
               />
               {category && <input type="hidden" name="category" value={category} />}
-              {provider && <input type="hidden" name="provider" value={provider} />}
+              
               {sortAsc && <input type="hidden" name="sort" value="oldest" />}
               <button type="submit" className="btn btn-primary btn-pill flex-none">Search</button>
             </form>
@@ -232,7 +221,7 @@ export default async function Home({
               <div>
                 <p className="eyebrow">Section 01 — Latest</p>
                 <h2 className="font-display mt-1 text-[clamp(1.6rem,3.5vw,2.3rem)] font-bold uppercase leading-none">
-                  {isFiltered ? "Matching stories" : "Fresh off the feeds"}
+                  {isFiltered ? "Matching stories" : "Fresh drops"}
                 </h2>
               </div>
               <p className="mono-label">
@@ -341,14 +330,14 @@ export default async function Home({
 
             <div className="glass p-5">
               <div className="flex items-center justify-between">
-                <p className="eyebrow">Engine ledger</p>
+                <p className="eyebrow">At a glance</p>
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                   <path d="M12 22s8-3.6 8-10V5l-8-3-8 3v7c0 6.4 8 10 8 10z" />
                 </svg>
               </div>
               <dl className="mt-2">
                 {[
-                  ["Feeds tracked", feedsTracked.toLocaleString()],
+                  ["Categories", categoryRows.length.toLocaleString()],
                   ["Stories published", grandTotal.toLocaleString()],
                                   ].map(([k, v]) => (
                   <div key={k} className="flex items-center justify-between gap-3 border-b border-[var(--border)] py-2.5 last:border-b-0">
@@ -356,16 +345,6 @@ export default async function Home({
                     <dd className="font-mono text-sm font-semibold">{v}</dd>
                   </div>
                 ))}
-                <div className="flex items-center justify-between gap-3 py-2.5">
-                  <dt className="mono-label">Auto-publish</dt>
-                  <dd>
-                    {settings.autoPublish ? (
-                      <span className="pill pill-mint">On</span>
-                    ) : (
-                      <span className="pill pill-outline">Review first</span>
-                    )}
-                  </dd>
-                </div>
               </dl>
             </div>
 

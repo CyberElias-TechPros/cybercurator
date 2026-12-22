@@ -4,7 +4,7 @@ export const dynamic = "force-dynamic";
 
 const SITE_TITLE = "APK Vault";
 const SITE_DESCRIPTION =
-  "Download free Android APKs, mods and games — plus the freshest app and mobile-gaming stories, curated from top feeds, rewritten clean, and published daily.";
+  "Download free Android APKs, mods and games — plus the latest app and mobile-gaming stories, published daily with full source credit.";
 
 /**
  * llms.txt — a plain-text, LLM-friendly index of the site (the emerging
@@ -38,8 +38,8 @@ export async function GET(req: Request) {
     "",
     "## Pages",
     "",
-    `- [Home](${base}/) — the latest curated stories`,
-    `- [RSS feed](${base}/feed.xml) — all curated posts as an RSS/Atom stream`,
+    `- [Home](${base}/) — the latest stories`,
+    `- [RSS feed](${base}/feed.xml) — all posts as an RSS/Atom stream`,
     `- [Sitemap](${base}/sitemap.xml) — machine-readable index of every post`,
     "",
     "## Latest posts",

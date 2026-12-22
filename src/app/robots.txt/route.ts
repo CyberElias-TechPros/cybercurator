@@ -22,7 +22,7 @@ export async function GET(req: Request) {
     "# Sitemaps & feeds",
     `Sitemap: ${base}/sitemap.xml`,
     "",
-    "# RSS (the blog's own curated output)",
+    "# RSS feed",
     `Allow: /feed.xml`,
     "",
     "# LLM prompt-file (AI retrieval)",

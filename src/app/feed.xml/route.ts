@@ -45,7 +45,7 @@ export async function GET() {
   <channel>
     <title>APK Vault — Free Android APKs &amp; Games</title>
     <link>${base}</link>
-    <description>Download free Android APKs, mods and games — plus the freshest app and mobile-gaming stories, curated from top feeds, rewritten clean, and published daily.</description>
+    <description>Download free Android APKs, mods and games — plus the latest app and mobile-gaming stories, published daily with full source credit.</description>
     <language>en</language>
     <generator>APK Vault</generator>
 ${items}

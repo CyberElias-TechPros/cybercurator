@@ -11,7 +11,7 @@ const COLS: { title: string; links: { label: string; href: string }[] }[] = [
     ],
   },
   {
-    title: "Engine",
+    title: "APK Vault",
     links: [
       { label: "System health", href: "/api/health" },
       { label: "API documentation", href: "/api/openapi" },
@@ -21,7 +21,7 @@ const COLS: { title: string; links: { label: string; href: string }[] }[] = [
   {
     title: "How it works",
     links: [
-      { label: "Fetch → Extract → Spin → Publish", href: "/#how-it-works" },
+      { label: "Why APK Vault", href: "/#why-apk-vault" },
       { label: "Source attribution", href: "/#how-it-works" },
     ],
   },
