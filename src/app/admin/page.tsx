@@ -1,6 +1,7 @@
 import { db, type RunRow } from "@/lib/db";
 import { formatRelative } from "@/lib/utils";
 import { requireAdmin } from "@/lib/admin-guard";
+import Link from "next/link";
 import { OneOffIngest } from "./ingest";
 
 export const dynamic = "force-dynamic";
@@ -21,6 +22,11 @@ export default async function AdminDashboard() {
        ORDER BY r.started_at DESC LIMIT 8`
     )
     .all() as unknown as (RunRow & { feed_name: string })[];
+
+  const errorCount = (d.prepare("SELECT COUNT(*) AS c FROM error_events").get() as { c: number }).c;
+  const recentErrors = d
+    .prepare("SELECT id, created_at, message, path FROM error_events ORDER BY id DESC LIMIT 5")
+    .all() as unknown as { id: number; created_at: number; message: string; path: string | null }[];
 
   const stats = [
     { label: "Feeds", value: activeFeeds.c, sub: `${feeds.c} total` },
@@ -58,6 +64,29 @@ export default async function AdminDashboard() {
               <span className="text-emerald-400">{r.published} pub</span>
               {r.failed > 0 && <span className="text-red-400">{r.failed} failed</span>}
             </div>
+          </div>
+        ))}
+      </div>
+
+      <div className="mt-8 flex items-center justify-between">
+        <h2 className="text-sm font-semibold tracking-widest text-[var(--text-dim)] uppercase">
+          Server errors
+        </h2>
+        <Link href="/admin/errors" className="text-xs text-[var(--accent)] hover:underline">
+          View all ({errorCount})
+        </Link>
+      </div>
+      <div className="glass mt-3 divide-y divide-[var(--border)]">
+        {recentErrors.length === 0 && (
+          <p className="p-5 text-sm text-[var(--text-dim)]">No unhandled errors recorded.</p>
+        )}
+        {recentErrors.map((e) => (
+          <div key={e.id} className="px-5 py-3">
+            <p className="truncate text-sm font-medium">{e.message}</p>
+            <p className="text-xs text-[var(--text-dim)]">
+              {formatRelative(e.created_at)}
+              {e.path ? ` · ${e.path}` : ""}
+            </p>
           </div>
         ))}
       </div>

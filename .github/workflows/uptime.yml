@@ -1,0 +1,56 @@
+name: Uptime
+
+# External probe (backlog item 2 / blocker B4). From GitHub's runners —
+# independent of the app host — every 10 minutes. A failure fails the run
+# (watchers get notified) and opens/comments on a single
+# "Uptime check failed" issue.
+# Note: issue creation by Actions needs repo Settings -> Actions ->
+# "Allow GitHub Actions to create and approve all pull requests and issues"
+# (enabled by default on public repos). Even without it, the failed run
+# itself is the alert.
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  probe:
+    name: Production probe
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Probe production endpoints
+        run: |
+          base="https://www.freegameplay.site"
+          fail=0
+          check() {
+            url="$1"; needle="$2"
+            body=$(curl -fsS --max-time 20 --retry 2 --retry-delay 5 "$url" 2>/dev/null) || { echo "FAIL $url (curl error)"; fail=1; return; }
+            case "$body" in
+              *"$needle"*) echo "OK   $url" ;;
+              *) echo "FAIL $url (marker missing: $needle)"; fail=1 ;;
+            esac
+          }
+          check "$base/api/health" '"ok":true'
+          check "$base/" "APK Vault"
+          check "$base/feed.xml" "APK Vault"
+          exit "$fail"
+
+      - name: File incident issue
+        if: failure()
+        env:
+          GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}"
+        run: |
+          title="Uptime check failed"
+          run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          existing=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --limit 100 --json number,title --jq '[.[] | select(.title == "Uptime check failed")][0].number // empty')
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --repo "$GITHUB_REPOSITORY" --body "Uptime probe failed again ($(date -u +%FT%TZ)). Run: $run_url"
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body "Production uptime probe failed ($(date -u +%FT%TZ)). Failing run: $run_url"
+          fi
