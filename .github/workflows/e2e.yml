@@ -24,13 +24,27 @@ jobs:
         run: npm ci
 
       - name: Install Playwright chromium
-        run: npx playwright install --with-deps chromium
+        run: npx playwright install --with-deps chromium chromium-headless-shell
 
       - name: Build
         run: npm run build
 
       - name: Run e2e + a11y
-        run: npx playwright test
+        run: |
+          set +e
+          npx playwright test 2>&1 | tee /tmp/pw.log
+          rc=${PIPESTATUS[0]}
+          {
+            echo "### Playwright exit code: $rc"
+            echo '```text'
+            tail -n 250 /tmp/pw.log
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          grep -E "✘|Error:|Executable doesn" /tmp/pw.log | head -8 | while IFS= read -r line; do
+            line=$(printf '%s' "$line" | sed 's/%/%25/g')
+            echo "::error title=E2E failure::$line"
+          done
+          exit $rc
 
       - name: Upload report on failure
         if: failure()
