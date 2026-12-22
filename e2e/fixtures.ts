@@ -9,11 +9,12 @@ import { seedE2EPost } from "./seed";
  */
 export const test = base.extend<{}, { seedOnce: boolean }>({
   seedOnce: [
-    async ({ browser }, use) => {
-      const page = await browser.newPage();
-      await page.goto("/"); // ensures schema exists before direct DB seeding
+    async ({}, use) => {
+      // Trigger server-side schema init with a plain request, then seed.
+      // (A raw browser.newPage() context has no baseURL, so goto("/") would throw.)
+      const base = process.env.E2E_BASE_URL ?? "http://127.0.0.1:3100";
+      await fetch(`${base}/`).catch(() => undefined);
       seedE2EPost();
-      await page.close();
       await use(true);
     },
     { scope: "worker", auto: true },

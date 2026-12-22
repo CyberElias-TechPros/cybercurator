@@ -40,7 +40,10 @@ jobs:
             tail -n 250 /tmp/pw.log
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
-          grep -E "✘|Error:|Executable doesn" /tmp/pw.log | head -8 | while IFS= read -r line; do
+          {
+            grep -E "Error:" /tmp/pw.log | head -3
+            grep -E "✘|Executable doesn" /tmp/pw.log | head -5
+          } | while IFS= read -r line; do
             line=$(printf '%s' "$line" | sed 's/%/%25/g')
             echo "::error title=E2E failure::$line"
           done
