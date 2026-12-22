@@ -3,11 +3,12 @@ import fs from "node:fs";
 import { randomUUID } from "node:crypto";
 
 // ─── Single, process-wide SQLite handle ─────────────────────────────────
-// Driver seam: prefer the built-in `node:sqlite` (zero deps) when the runtime
-// has it (Node 22.5+ with flag / 23.4+ / 24+, e.g. self-hosted VPS); fall
-// back to `better-sqlite3` (Vercel functions + native-prebuild, works on any
-// Node Vercel provides). Both expose the same tiny surface we use:
-// exec / prepare().get/.all/.run.
+// Driver: the built-in `node:sqlite` (zero deps, available Node 22.5+/
+// 23.4+/24+). Resolved at RUNTIME so it is never bundled. An optional
+// `better-sqlite3` native fallback is only tried if `node:sqlite` is
+// missing from the runtime; it is NOT a declared dependency, so builds
+// never compile its native addon (which fails on newer Vercel Node).
+// Both expose the same tiny surface we use: exec / prepare().get/.all/.run.
 //
 // Where the DB file lives: an explicit DATA_DIR wins; on Vercel the project
 // directory is read-only, so default to the writable ephemeral /var (state
@@ -46,10 +47,19 @@ function openDriver(file: string): DbLike {
       return _db;
     }
   } catch { /* older Node: node:sqlite unavailable */ }
-  const BetterSqlite3 = r("better-sqlite3") as { new (p: string): DbLike };
-  _db = new BetterSqlite3(file);
-  console.log("[db] driver: better-sqlite3 fallback");
-  return _db;
+  try {
+    // Optional fallback only (undeclared dependency). Present in some
+    // self-hosted environments; never installed on Vercel.
+    const BetterSqlite3 = r("better-sqlite3") as { new (p: string): DbLike };
+    _db = new BetterSqlite3(file);
+    console.log("[db] driver: better-sqlite3 fallback");
+    return _db;
+  } catch {
+    throw new Error(
+      "No SQLite driver available: runtime lacks node:sqlite and better-sqlite3 is not installed. " +
+      "Use Node >= 24 (or 22.5+ with --experimental-sqlite) or install better-sqlite3."
+    );
+  }
 }
 
 export function db(): DbLike {
