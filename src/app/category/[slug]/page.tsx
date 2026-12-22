@@ -13,8 +13,8 @@ function slugifyCategory(c: string): string {
   return c.toLowerCase().replace(/\s+/g, "-");
 }
 const CATEGORY_SEO: Record<string, string> = {
-  apps: "Download free Android APKs and follow the latest app news — new releases, updates and mod picks, curated hourly from top Android feeds, rewritten clean, and credited to their sources.",
-  games: "Free Android games coverage — new releases, updates, mod APK picks and mobile-gaming stories, curated hourly from top gaming feeds, rewritten clean, and credited to their sources.",
+  apps: "Free Android APK downloads, new releases, updates and mod picks — published daily with full source credit.",
+  games: "Free Android games coverage — new releases, updates, mod APK picks and mobile-gaming stories, published daily with full source credit.",
 };
 
 export async function generateMetadata({
@@ -34,7 +34,7 @@ export async function generateMetadata({
     title,
     description:
       CATEGORY_SEO[slug] ??
-      `${label} stories on APK Vault — pulled from tracked feeds, rewritten by AI, and published with full source credit.`,
+      `${label} stories on APK Vault — published daily with full source credit.`,
     alternates: { canonical: `/category/${slug}` },
   };
 }
@@ -72,7 +72,7 @@ export default async function CategoryPage({
   const current = matches[0]?.category ?? label;
   const seoIntro =
     CATEGORY_SEO[slug] ??
-    `${current} — every story below was pulled from a tracked feed, rewritten by AI, and published with full source credit.`;
+    `${current} stories — published daily with full source credit.`;
 
   const allCategories = d
     .prepare(
@@ -180,35 +180,12 @@ export default async function CategoryPage({
               </ul>
             </div>
 
-            {providers.length > 0 && (
-              <div className="glass p-5">
-                <p className="eyebrow">AI provider</p>
-                <div className="mt-3 flex flex-wrap gap-1.5">
-                  <Link
-                    href={providerHref(null)}
-                    className={`pill transition ${!provider ? "pill-mint" : "pill-outline hover:border-[var(--border-strong)] hover:text-[var(--text)]"}`}
-                  >
-                    Any
-                  </Link>
-                  {providers.map((p) => (
-                    <Link
-                      key={p.llm_provider}
-                      href={providerHref(p.llm_provider)}
-                      className={`pill transition ${provider === p.llm_provider ? "pill-mint" : "pill-outline hover:border-[var(--border-strong)] hover:text-[var(--text)]"}`}
-                      aria-current={provider === p.llm_provider ? "true" : undefined}
-                    >
-                      {p.llm_provider}
-                    </Link>
-                  ))}
-                </div>
-              </div>
-            )}
           </aside>
 
           <div className="min-w-0">
             <p className="mono-label mb-4">
               Showing {matches.length.toLocaleString()} of {totalInCategory.toLocaleString()} stories
-              {provider ? ` · spun by ${provider}` : ""}
+              
             </p>
             <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3">
               {matches.map((p) => (

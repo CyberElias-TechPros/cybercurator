@@ -43,7 +43,7 @@ export async function generateMetadata({ params }: { params: Promise<Params> }):
 
   const postUrl = absFor(`/post/${post.published_slug}`);
   const ogImage = post.og_image ? (post.og_image.startsWith("http") ? post.og_image : absFor(post.og_image)) : undefined;
-  const ogDesc = post.excerpt_text?.slice(0, 200) ?? "A curated, AI-rewritten story.";
+  const ogDesc = post.excerpt_text?.slice(0, 200) ?? "An APK Vault story — published daily with full source credit.";
 
   return {
     title: post.title,
@@ -224,7 +224,7 @@ export default async function PostPage({ params }: { params: Promise<Params> }) 
                       {post.category}
                     </span>
                   )}
-                  {post.llm_provider && <span className="pill pill-cobalt">AI-assisted</span>}
+                  
                   {post.read_minutes && <span className="pill pill-outline">{post.read_minutes} min read</span>}
                 </div>
                 <h1 className="font-display mt-3 text-[clamp(1.9rem,4.5vw,3.1rem)] font-bold uppercase leading-[1.02]" itemProp="headline">
@@ -330,8 +330,7 @@ export default async function PostPage({ params }: { params: Promise<Params> }) 
                     ["Published", publishedLabel ?? "—"],
                     ["Read time", post.read_minutes ? `${post.read_minutes} min` : "—"],
                     ["Word count", post.word_count ? post.word_count.toLocaleString() : "—"],
-                    ["AI-assisted", post.llm_provider ? "Yes" : "—"],
-                    ["Category", post.category ?? "—"],
+                                        ["Category", post.category ?? "—"],
                   ].map(([k, v]) => (
                     <div key={k} className="flex items-center justify-between gap-3 border-b border-[var(--border)] py-2.5 last:border-b-0">
                       <dt className="mono-label">{k}</dt>
@@ -344,7 +343,7 @@ export default async function PostPage({ params }: { params: Promise<Params> }) 
               <div className="glass p-5">
                 <p className="eyebrow">Follow the feed</p>
                 <p className="mt-2 text-sm leading-relaxed text-[var(--text-dim)]">
-                  New stories land in the site RSS the moment they publish — rewritten, credited, and ready to read.
+                  New stories land in the site RSS the moment they publish — credited to their sources and ready to read.
                 </p>
                 <div className="mt-3.5 flex flex-wrap gap-2">
                   <a href="/feed.xml" className="btn btn-primary btn-pill btn-sm">RSS feed</a>
