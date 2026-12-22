@@ -37,6 +37,17 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
       if (k === "preferred_provider") {
         sets.push(`${col} = ?`);
         values.push(v ? String(v) : null);
+      } else if (k === "interval_minutes" || k === "max_items") {
+        // Coerce + clamp: storing raw strings broke due-feed arithmetic.
+        const n = parseInt(String(v), 10);
+        if (!Number.isFinite(n)) return err(400, `${k} must be a number`);
+        sets.push(`${col} = ?`);
+        values.push(k === "interval_minutes" ? Math.max(0, Math.min(43_200, n)) : Math.max(1, Math.min(25, n)));
+      } else if (k === "url") {
+        const u = String(v);
+        if (!/^https?:\/\/\S+$/i.test(u)) return err(400, "Feed URL must start with http(s)://");
+        sets.push(`${col} = ?`);
+        values.push(u);
       } else {
         sets.push(`${col} = ?`);
         values.push(String(v));
@@ -46,6 +57,10 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
   if ("active" in body) {
     sets.push("active = ?");
     values.push(body.active ? 1 : 0);
+    if (!body.active) {
+      // Deactivating also drops any in-flight run lock for this feed.
+      sets.push("locked_at = NULL", "locked_by = NULL");
+    }
   }
 
   if (sets.length) {

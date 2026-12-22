@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { db, type FeedRow } from "@/lib/db";
+import { db, now, type FeedRow } from "@/lib/db";
+import { PROVIDERS } from "@/lib/settings";
 import { isAuthed, err } from "@/lib/api-helpers";
 import { sync as syncDb } from "@/lib/db-sync";
 
@@ -53,17 +54,21 @@ export async function POST(req: Request) {
   if (!name) {
     try { name = new URL(url).hostname; } catch { name = "Feed"; }
   }
-  intervalMinutes = Math.max(0, intervalMinutes);
-  maxItems = Math.max(1, maxItems);
+  intervalMinutes = Math.max(0, Math.min(43_200, intervalMinutes));
+  maxItems = Math.max(1, Math.min(25, maxItems));
   // Empty string means "use the global auto chain" — store as NULL.
-  const pp = preferredProvider || null;
+  // Anything that is not a known provider is also treated as "auto".
+  const pp = PROVIDERS.includes(preferredProvider as never) ? preferredProvider : null;
 
   try {
     const d = db();
+    // created_at is NOT NULL with no default — omitting it made every
+    // feed creation fail with a 500 on a fresh install. Read the inserted
+    // row back with .get(): .run() discards RETURNING rows.
     const r = d
       .prepare(
-        `INSERT INTO feeds (name, url, category, interval_minutes, max_items, preferred_provider)
-         VALUES (?, ?, ?, ?, ?, ?)
+        `INSERT INTO feeds (name, url, category, interval_minutes, max_items, preferred_provider, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(url) DO UPDATE SET
            name = excluded.name,
            category = excluded.category,
@@ -72,7 +77,7 @@ export async function POST(req: Request) {
            preferred_provider = excluded.preferred_provider
          RETURNING *`
       )
-      .run(name, url, category, intervalMinutes, maxItems, pp);
+      .get(name, url, category, intervalMinutes, maxItems, pp, now());
     await syncDb();
     return NextResponse.json(r, { status: 201 });
   } catch (e) {

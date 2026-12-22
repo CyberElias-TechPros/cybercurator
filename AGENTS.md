@@ -1,6 +1,6 @@
 # AGENTS.md — onboarding for an AI coding agent
 
-CyberCurator is a Next.js 15 App Router curation engine + blog. An RSS feed is
+CyberCurator is a Next.js 16 App Router curation engine + blog. An RSS feed is
 pulled, full-text extracted, AI-rewritten (free keyless LLM chain, or local
 Ollama/custom), media localized to R2/local, and published to the blog.
 
@@ -56,8 +56,11 @@ Ollama/custom), media localized to R2/local, and published to the blog.
    throw into the pipeline or turn a successful write into a 500; failures
    are logged and swallowed (`sync()` helper).
 7. **Scheduler is pluggable & idempotent.** In-process loop only when
-   `SCHEDULER_MODE=in-process`; external crons (Vercel Cron, GitHub Actions)
-   hit `/api/run` which runs only *due* feeds — safe to overlap.
+   `SCHEDULER_MODE=in-process`; external crons (Vercel Cron `GET /api/run`
+   with `CRON_SECRET`, GitHub Actions `POST /api/run` with Bearer
+   `ADMIN_TOKEN`) hit `/api/run` which runs only *due* feeds — safe to
+   overlap (per-feed DB locks + `reapStuckRuns` guard against double-runs
+   and abandoned runs).
 
 ## Conventions
 

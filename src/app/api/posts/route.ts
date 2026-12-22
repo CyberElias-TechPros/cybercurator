@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { isAuthed, err } from "@/lib/api-helpers";
+import { escapeLikePattern } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
 
@@ -19,7 +20,11 @@ export async function GET(req: Request) {
   const params: (string | number)[] = [];
   if (status !== "all") { where.push("p.status = ?"); params.push(status); }
   if (feedId) { where.push("p.feed_id = ?"); params.push(parseInt(feedId, 10)); }
-  if (q) { where.push("(p.title LIKE ? OR p.excerpt_text LIKE ?)"); params.push(`%${q}%`, `%${q}%`); }
+  if (q) {
+    where.push("(p.title LIKE ? ESCAPE '\\' OR p.excerpt_text LIKE ? ESCAPE '\\')");
+    const pattern = `%${escapeLikePattern(q)}%`;
+    params.push(pattern, pattern);
+  }
   const whereSql = where.length ? where.join(" AND ") : "1";
 
   const rows = d

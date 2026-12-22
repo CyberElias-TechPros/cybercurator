@@ -12,7 +12,9 @@ export const dynamic = "force-dynamic";
 export async function GET(req: Request) {
   if (!isAuthed(req)) return err(401, "Not authenticated");
   const url = new URL(req.url);
-  const windowMin = Math.max(1, Math.min(1440, parseInt(url.searchParams.get("window") ?? "60", 10) || 60));
+  // Allow up to 30 days (43_200 minutes) — the UI's "30d" button previously
+  // sent 86400 and was silently clamped to 24h while labelled "30d".
+  const windowMin = Math.max(1, Math.min(43_200, parseInt(url.searchParams.get("window") ?? "60", 10) || 60));
   const since = now() - windowMin * 60_000;
 
   const d = db();

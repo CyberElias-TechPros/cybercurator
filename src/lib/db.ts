@@ -1,5 +1,6 @@
 import path from "node:path";
 import fs from "node:fs";
+import os from "node:os";
 import { randomUUID } from "node:crypto";
 
 // ─── Single, process-wide SQLite handle ─────────────────────────────────
@@ -11,15 +12,27 @@ import { randomUUID } from "node:crypto";
 // Both expose the same tiny surface we use: exec / prepare().get/.all/.run.
 //
 // Where the DB file lives: an explicit DATA_DIR wins; on Vercel the project
-// directory is read-only, so default to the writable ephemeral /var (state
-// survives across cold starts via the R2 snapshot, not the local file);
-// elsewhere, data/ next to the app.
-export const DATA_DIR = process.env.DATA_DIR
-  ? path.resolve(process.env.DATA_DIR)
-  : process.env.VERCEL
-    ? "/var/cc-data"
-    : path.join(process.cwd(), "data");
-fs.mkdirSync(DATA_DIR, { recursive: true });
+// directory is read-only and only /tmp is writable (state survives across
+// cold starts via the R2 snapshot, not the local file); elsewhere, data/
+// next to the app. Falling back to the OS temp dir keeps a bad DATA_DIR from
+// crashing module import on every route.
+function resolveDataDir(): string {
+  const preferred = process.env.DATA_DIR
+    ? path.resolve(process.env.DATA_DIR)
+    : process.env.VERCEL
+      ? path.join(os.tmpdir(), "cybercurator-data")
+      : path.join(process.cwd(), "data");
+  try {
+    fs.mkdirSync(preferred, { recursive: true });
+    return preferred;
+  } catch (e) {
+    const fallback = path.join(os.tmpdir(), "cybercurator-data");
+    console.warn(`[db] DATA_DIR ${preferred} is not writable (${(e as Error).message}); falling back to ${fallback}`);
+    fs.mkdirSync(fallback, { recursive: true });
+    return fallback;
+  }
+}
+export const DATA_DIR = resolveDataDir();
 
 type DbLike = {
   exec(sql: string): unknown;
@@ -31,7 +44,6 @@ type DbLike = {
 };
 
 let _db: DbLike | null = null;
-let _dbLock = false;
 
 function openDriver(file: string): DbLike {
   const { createRequire } = require("node:module") as typeof import("node:module");
@@ -71,7 +83,6 @@ export function db(): DbLike {
   _db!.exec("PRAGMA busy_timeout = 5000;");
   _db!.exec("PRAGMA synchronous = NORMAL;");
   migrate(_db!);
-  _dbLock = true;
   return _db;
 }
 
@@ -102,6 +113,8 @@ function migrate(database: DbLike) {
       preferred_provider TEXT,
       last_run_at    INTEGER,
       last_error     TEXT,
+      locked_at      INTEGER,
+      locked_by      TEXT,
       created_at     INTEGER NOT NULL
     );
 
@@ -167,18 +180,24 @@ function migrate(database: DbLike) {
   const applied = new Set(
     (database.prepare("SELECT id FROM schema_migrations").all() as { id: string }[]).map((r) => r.id)
   );
-  const addMigration = (id: string, sql: string) => {
-    if (applied.has(id)) return;
+  const feedColumns = new Set(
+    (database.prepare("PRAGMA table_info(feeds)").all() as { name: string }[]).map((r) => r.name)
+  );
+  const addFeedColumn = (id: string, column: string, sql: string) => {
+    if (applied.has(id) || feedColumns.has(column)) return;
     try {
       database.exec(sql);
       database.prepare("INSERT INTO schema_migrations (id, applied_at) VALUES (?, ?)").run(id, Date.now());
+      feedColumns.add(column);
     } catch (e) {
       // If the column already exists (concurrent boot), ignore.
       console.warn(`[db] migration ${id} skipped: ${(e as Error).message}`);
     }
   };
 
-  addMigration("v2_feed_preferred_provider", "ALTER TABLE feeds ADD COLUMN preferred_provider TEXT;");
+  addFeedColumn("v2_feed_preferred_provider", "preferred_provider", "ALTER TABLE feeds ADD COLUMN preferred_provider TEXT;");
+  addFeedColumn("v3_feed_lock_at", "locked_at", "ALTER TABLE feeds ADD COLUMN locked_at INTEGER;");
+  addFeedColumn("v3_feed_lock_by", "locked_by", "ALTER TABLE feeds ADD COLUMN locked_by TEXT;");
 }
 
 // ─── Convenience row types ────────────────────────────────────────────────
@@ -193,6 +212,8 @@ export interface FeedRow {
   preferred_provider: string | null;
   last_run_at: number | null;
   last_error: string | null;
+  locked_at: number | null;
+  locked_by: string | null;
   created_at: number;
 }
 
@@ -247,14 +268,44 @@ export function recordProviderStat(
   detail: string | null = null
 ) {
   try {
-    db()
-      .prepare(
-        `INSERT INTO provider_stats (provider, model, status, ms, detail, created_at)
-         VALUES (?, ?, ?, ?, ?, ?)`
-      )
-      .run(provider, model, status, ms, detail, Date.now());
+    const stmt = db().prepare(
+      `INSERT OR IGNORE INTO provider_stats (provider, model, status, ms, detail, created_at)
+       VALUES (?, ?, ?, ?, ?, ?)`
+    );
+    // PRIMARY KEY (provider, created_at) would silently drop same-millisecond
+    // rows from a fast fallback chain; nudge the timestamp until it sticks.
+    let ts = Date.now();
+    for (let attempt = 0; attempt < 10; attempt++) {
+      const r = stmt.run(provider, model, status, ms, detail, ts);
+      if (Number(r.changes) > 0) break;
+      ts++;
+    }
   } catch {
     // ignore
+  }
+}
+
+/**
+ * Retention cleanup: bound the growth of history tables that ride along in
+ * every serverless DB snapshot. Deletes run history older than 30 days,
+ * provider stats older than 90 days, and discarded posts older than 90 days.
+ * Returns the number of rows removed (best-effort).
+ */
+export function purgeRetentionData(): number {
+  try {
+    const d = db();
+    const t = Date.now();
+    const day = 24 * 60 * 60 * 1000;
+    let removed = 0;
+    removed += Number(d.prepare("DELETE FROM runs WHERE status != 'running' AND started_at < ?").run(t - 30 * day).changes);
+    removed += Number(d.prepare("DELETE FROM provider_stats WHERE created_at < ?").run(t - 90 * day).changes);
+    removed += Number(
+      d.prepare("DELETE FROM posts WHERE status = 'discarded' AND updated_at < ?").run(t - 90 * day).changes
+    );
+    if (removed > 0) console.log(`[db] retention purge removed ${removed} stale rows`);
+    return removed;
+  } catch {
+    return 0;
   }
 }
 

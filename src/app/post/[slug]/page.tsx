@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { db, type PostRow } from "@/lib/db";
 import { getSettings } from "@/lib/settings";
+import { sanitizeHtml, siteBaseUrl, stringifyJsonLd } from "@/lib/utils";
 import { Header } from "@/components/Header";
 import { ReadingProgress } from "@/components/ReadingProgress";
 
@@ -10,8 +11,18 @@ export const dynamic = "force-dynamic";
 type Params = { slug: string };
 
 function absFor(p: string): string {
-  const base = process.env.NEXT_PUBLIC_SITE_URL ?? "";
-  return base ? `${base.replace(/\/$/, "")}${p}` : p;
+  return `${siteBaseUrl()}${p}`;
+}
+
+/** Only well-formed http(s) URLs may be used as link hrefs/canonicals. */
+function safeHttpUrl(raw: string | null | undefined): string | undefined {
+  if (!raw || !/^https?:\/\/[^\s"'<>\]]+$/i.test(raw)) return undefined;
+  try {
+    new URL(raw);
+    return raw;
+  } catch {
+    return undefined;
+  }
 }
 
 /**
@@ -30,7 +41,7 @@ export async function generateMetadata({ params }: { params: Promise<Params> }):
 
   const postUrl = absFor(`/post/${post.published_slug}`);
   const ogImage = post.og_image ? (post.og_image.startsWith("http") ? post.og_image : absFor(post.og_image)) : undefined;
-  const sourceUrl = post.source_url ?? undefined;
+  const sourceUrl = safeHttpUrl(post.source_url);
   const ogDesc = post.excerpt_text?.slice(0, 200) ?? "A curated, AI-rewritten story.";
 
   return {
@@ -73,7 +84,7 @@ export async function generateMetadata({ params }: { params: Promise<Params> }):
 function postJsonLd(post: PostRow, s: ReturnType<typeof getSettings>): object {
   const postUrl = absFor(`/post/${post.published_slug}`);
   const ogImage = post.og_image ? (post.og_image.startsWith("http") ? post.og_image : absFor(post.og_image)) : undefined;
-  const sourceUrl = post.source_url ?? undefined;
+  const sourceUrl = safeHttpUrl(post.source_url);
 
   const faqItems = (post.content_html ?? "")
     .replace(/<[^>]+>/g, " ")
@@ -160,7 +171,7 @@ export default async function PostPage({ params }: { params: Promise<Params> }) 
   return (
     <>
       {/* Per-post structured data (BlogPosting + FAQ + Breadcrumb). */}
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: stringifyJsonLd(jsonLd) }} />
       <Header />
       <ReadingProgress />
 
@@ -212,11 +223,11 @@ export default async function PostPage({ params }: { params: Promise<Params> }) 
           {post.title}
         </h1>
 
-        {post.source_url && (
+        {safeHttpUrl(post.source_url) && (
           <p className="mt-3 text-sm text-[var(--text-dim)]">
             {feed?.name && <span>From <strong>{feed.name}</strong> · </span>}
             <a
-              href={post.source_url}
+              href={safeHttpUrl(post.source_url)}
               rel="noopener"
               target="_blank"
               className="text-[var(--accent-2)] underline"
@@ -229,7 +240,7 @@ export default async function PostPage({ params }: { params: Promise<Params> }) 
         <div
           className="prose mt-8"
           itemProp="articleBody"
-          dangerouslySetInnerHTML={{ __html: post.content_html ?? "" }}
+          dangerouslySetInnerHTML={{ __html: sanitizeHtml(post.content_html ?? "") }}
         />
       </article>
 

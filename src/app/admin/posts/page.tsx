@@ -1,3 +1,4 @@
+import { sanitizeHtml } from "@/lib/utils";
 import { db, type PostRow } from "@/lib/db";
 import { formatRelative } from "@/lib/utils";
 import { requireAdmin } from "@/lib/admin-guard";
@@ -102,7 +103,7 @@ export default async function AdminPosts({
                   <summary className="cursor-pointer text-xs text-[var(--accent-2)]">Preview spun content</summary>
                   <div
                     className="prose mt-2 max-h-64 overflow-y-auto rounded-lg bg-[var(--surface-2)] p-3 text-xs"
-                    dangerouslySetInnerHTML={{ __html: p.content_html.slice(0, 3000) }}
+                    dangerouslySetInnerHTML={{ __html: sanitizeHtml(p.content_html.slice(0, 3000)) }}
                   />
                 </details>
               )}

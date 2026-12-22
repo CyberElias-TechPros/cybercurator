@@ -57,17 +57,22 @@ export function ProvidersClient() {
             Spin delivery by provider
           </h2>
           <div className="flex gap-1 text-xs">
-            {[1, 6, 24, 1440].map((h) => (
+            {([
+              { label: "1h", min: 60 },
+              { label: "6h", min: 360 },
+              { label: "24h", min: 1440 },
+              { label: "30d", min: 43200 },
+            ] as const).map(({ label, min: h }) => (
               <button
                 key={h}
-                onClick={() => setWindowMin(h * 60)}
+                onClick={() => setWindowMin(h)}
                 className={`rounded border px-2 py-1 transition ${
-                  windowMin === h * 60
+                  windowMin === h
                     ? "border-[var(--accent)] text-[var(--accent-2)]"
                     : "border-[var(--border)] text-[var(--text-dim)] hover:border-[var(--accent)]"
                 }`}
               >
-                {h < 1440 ? `${h}h` : "30d"}
+                {label}
               </button>
             ))}
           </div>

@@ -3,7 +3,9 @@ import { db } from "@/lib/db";
 export const dynamic = "force-dynamic";
 
 export async function GET(req: Request) {
-  const base = new URL(req.url).origin;
+  const base = process.env.NEXT_PUBLIC_SITE_URL?.trim()
+    ? process.env.NEXT_PUBLIC_SITE_URL.trim().replace(/\/$/, "")
+    : new URL(req.url).origin;
   const d = db();
   const rows = d
     .prepare(

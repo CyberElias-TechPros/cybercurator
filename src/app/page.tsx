@@ -137,25 +137,31 @@ export default async function Home({
             </div>
 
             {totalPages > 1 && (
-              <div className="mt-10 flex items-center justify-center gap-2 text-sm">
-                <button
-                  disabled={page <= 1}
-                  onClick={() => (location.href = `/?q=${encodeURIComponent(q ?? "")}&page=${page - 1}`)}
-                  className="rounded border border-[var(--border)] px-3 py-1.5 disabled:opacity-30"
-                >
-                  ← Newer
-                </button>
+              <nav aria-label="Pagination" className="mt-10 flex items-center justify-center gap-2 text-sm">
+                {page > 1 ? (
+                  <Link
+                    href={`/?q=${encodeURIComponent(q ?? "")}&page=${page - 1}`}
+                    className="rounded border border-[var(--border)] px-3 py-1.5 hover:border-[var(--accent)]"
+                  >
+                    ← Newer
+                  </Link>
+                ) : (
+                  <span className="rounded border border-[var(--border)] px-3 py-1.5 opacity-30">← Newer</span>
+                )}
                 <span className="text-[var(--text-dim)]">
                   Page {page} of {totalPages}
                 </span>
-                <button
-                  disabled={page >= totalPages}
-                  onClick={() => (location.href = `/?q=${encodeURIComponent(q ?? "")}&page=${page + 1}`)}
-                  className="rounded border border-[var(--border)] px-3 py-1.5 disabled:opacity-30"
-                >
-                  Older →
-                </button>
-              </div>
+                {page < totalPages ? (
+                  <Link
+                    href={`/?q=${encodeURIComponent(q ?? "")}&page=${page + 1}`}
+                    className="rounded border border-[var(--border)] px-3 py-1.5 hover:border-[var(--accent)]"
+                  >
+                    Older →
+                  </Link>
+                ) : (
+                  <span className="rounded border border-[var(--border)] px-3 py-1.5 opacity-30">Older →</span>
+                )}
+              </nav>
             )}
           </>
         )}

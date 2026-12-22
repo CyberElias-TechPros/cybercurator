@@ -1,18 +1,19 @@
 import type { Metadata } from "next";
-import { Inter, Space_Grotesk } from "next/font/google";
+import { siteBaseUrl, stringifyJsonLd } from "@/lib/utils";
+// Self-hosted variable fonts (Fontsource). Deliberately NOT next/font/google:
+// that fetches from Google's CDN at build time, so builds fail without
+// network access to fonts.gstatic.com. Fontsource ships the woff2 files in
+// node_modules; --font-inter/--font-grotesk are defined in globals.css :root.
+import "@fontsource-variable/inter";
+import "@fontsource-variable/space-grotesk";
 import "./globals.css";
-
-const inter = Inter({ subsets: ["latin"], variable: "--font-inter", display: "swap" });
-const grotesk = Space_Grotesk({ subsets: ["latin"], variable: "--font-grotesk", display: "swap" });
 
 const SITE_NAME = "CyberCurator";
 const SITE_DESCRIPTION =
   "A curation engine that pulls the freshest stories from RSS feeds, rewrites them with AI, and publishes them as a clean, readable blog.";
 
 export const metadata: Metadata = {
-  metadataBase: process.env.NEXT_PUBLIC_SITE_URL
-    ? new URL(process.env.NEXT_PUBLIC_SITE_URL)
-    : undefined,
+  metadataBase: new URL(siteBaseUrl()),
   title: {
     default: `${SITE_NAME} — Curated, Spun, Fresh`,
     template: `%s · ${SITE_NAME}`,
@@ -58,39 +59,41 @@ export const metadata: Metadata = {
  * Emitted in <head> on every page so Google's rich-result and Knowledge
  * Graph systems, plus AI retrievers, always find a structured identity.
  */
+const SITE_URL = siteBaseUrl();
+
 export const siteJsonLd = {
   "@context": "https://schema.org",
   "@graph": [
     {
       "@type": "Organization",
-      "@id": "https://cybercurator.app/#org",
+      "@id": `${SITE_URL}/#org`,
       name: SITE_NAME,
-      url: "https://cybercurator.app/",
-      logo: "https://cybercurator.app/icon.svg",
+      url: `${SITE_URL}/`,
+      logo: `${SITE_URL}/icon.svg`,
       description: SITE_DESCRIPTION,
       sameAs: [],
     },
     {
       "@type": "WebSite",
-      "@id": "https://cybercurator.app/#website",
-      url: "https://cybercurator.app/",
+      "@id": `${SITE_URL}/#website`,
+      url: `${SITE_URL}/`,
       name: SITE_NAME,
       alternateName: "Cyber Curator",
-      publisher: { "@id": "https://cybercurator.app/#org" },
+      publisher: { "@id": `${SITE_URL}/#org` },
       potentialAction: {
         "@type": "SearchAction",
         target: {
           "@type": "EntryPoint",
-          urlTemplate: "https://cybercurator.app/?q={search_term_string}",
+          urlTemplate: `${SITE_URL}/?q={search_term_string}`,
         },
         "query-input": "required name=search_term_string",
       },
     },
     {
       "@type": "Blog",
-      "@id": "https://cybercurator.app/#blog",
+      "@id": `${SITE_URL}/#blog`,
       name: `${SITE_NAME} — blog`,
-      url: "https://cybercurator.app/",
+      url: `${SITE_URL}/`,
       description: SITE_DESCRIPTION,
       blogPost: [],
     },
@@ -99,12 +102,12 @@ export const siteJsonLd = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${inter.variable} ${grotesk.variable}`}>
+    <html lang="en">
       <head>
         {/* Global schema.org identity for search + AI systems */}
         <script
           type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(siteJsonLd) }}
+          dangerouslySetInnerHTML={{ __html: stringifyJsonLd(siteJsonLd) }}
         />
       </head>
       <body

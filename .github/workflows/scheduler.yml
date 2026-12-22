@@ -1,10 +1,12 @@
 name: Scheduler (Cron)
 
+# Backup/alternative to Vercel Cron (vercel.json hits GET /api/run every
+# 15 minutes with CRON_SECRET). This workflow POSTs hourly with the admin
+# bearer token. Note GitHub-hosted cron is best-effort and can be delayed.
 on:
   schedule:
-    # Run every hour (adjust as needed)
     - cron: '0 * * * *'
-  workflow_dispatch: # Allow manual trigger
+  workflow_dispatch:
 
 jobs:
   ping-scheduler:
@@ -19,11 +21,15 @@ jobs:
             echo "NEXT_PUBLIC_SITE_URL secret is not set — skipping ping"
             exit 0
           fi
-          AUTH=( -H "Authorization: Bearer $TOKEN" )
-          [ -z "$TOKEN" ] && AUTH=( -H "Authorization: Bearer " )
-          code=$(curl -s -o response.json -w '%{http_code}' -X POST "$SITE/api/run" \
-            -H "Content-Type: application/json" "${AUTH[@]}" -d '{}')
-          cat response.json | head -c 500; echo
+          if [ -z "$TOKEN" ]; then
+            echo "ADMIN_TOKEN secret is not set — /api/run requires auth, cannot ping"
+            exit 1
+          fi
+          code=$(curl -s --max-time 600 -o response.json -w '%{http_code}' -X POST "$SITE/api/run" \
+            -H "Content-Type: application/json" \
+            -H "Authorization: Bearer $TOKEN" \
+            -d '{}')
+          head -c 500 response.json; echo
           if [ "$code" -ge 200 ] && [ "$code" -lt 300 ]; then
             echo "Scheduler ping OK (HTTP $code)"
           else
