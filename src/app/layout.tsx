@@ -1,11 +1,15 @@
 import type { Metadata } from "next";
 import { siteBaseUrl, stringifyJsonLd } from "@/lib/utils";
-// Self-hosted variable fonts (Fontsource). Deliberately NOT next/font/google:
-// that fetches from Google's CDN at build time, so builds fail without
-// network access to fonts.gstatic.com. Fontsource ships the woff2 files in
-// node_modules; --font-inter/--font-grotesk are defined in globals.css :root.
-import "@fontsource-variable/inter";
-import "@fontsource-variable/space-grotesk";
+// Self-hosted fonts (Fontsource). Deliberately NOT next/font/google: that
+// fetches from Google's CDN at build time, so builds fail without network
+// access to fonts.gstatic.com. Fontsource ships the woff2 files locally
+// (latin subsets only load). Editorial trio: Barlow Condensed (display),
+// Commissioner (body), IBM Plex Mono (labels/metadata).
+import "@fontsource-variable/commissioner";
+import "@fontsource/barlow-condensed/600.css";
+import "@fontsource/barlow-condensed/700.css";
+import "@fontsource/ibm-plex-mono/400.css";
+import "@fontsource/ibm-plex-mono/500.css";
 import "./globals.css";
 
 const SITE_NAME = "CyberCurator";
@@ -52,6 +56,10 @@ export const metadata: Metadata = {
     },
   },
   icons: { icon: "/icon.svg" },
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#FEFEFE" },
+    { media: "(prefers-color-scheme: dark)", color: "#0C130F" },
+  ],
 };
 
 /**
@@ -102,19 +110,22 @@ export const siteJsonLd = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
       <head>
+        {/* Theme init (pre-paint, FOUC-free): stored choice wins, else OS preference */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html:
+              "try{var t=localStorage.getItem('cc-theme');if(!t)t=window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';document.documentElement.dataset.theme=t;}catch(e){}",
+          }}
+        />
         {/* Global schema.org identity for search + AI systems */}
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: stringifyJsonLd(siteJsonLd) }}
         />
       </head>
-      <body
-        style={{
-          fontFamily: "var(--font-inter)",
-        }}
-      >
+      <body>
         {children}
       </body>
     </html>
