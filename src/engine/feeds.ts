@@ -1,6 +1,6 @@
 import RssParser from "rss-parser";
 import { readResponseTextCapped, safeFetch } from "@/lib/ssrf";
-import { findFeedLink, looksLikeHtml } from "@/lib/utils";
+import { BROWSER_USER_AGENT, findFeedLink, honestUserAgent, looksLikeHtml } from "@/lib/utils";
 
 export interface FeedItem {
   guid: string;
@@ -23,7 +23,7 @@ const parser = new RssParser({
   timeout: 30_000,
   maxRedirects: 5,
   requestOptions: {
-    headers: { "User-Agent": "CyberCurator/1.0 (+blog curation engine)" },
+    headers: { "User-Agent": honestUserAgent() },
   },
 });
 
@@ -63,10 +63,11 @@ function pickImageUrl(item: RssItem): string | null {
  * publisher blocks the default one.
  */
 export async function fetchFeed(url: string, depth = 0): Promise<{ feed: RssFeed; items: FeedItem[] }> {
-  const userAgents = [
-    "CyberCurator/1.0 (+blog curation engine)",
-    "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)",
-  ];
+  // UA policy (see honestUserAgent in utils): honest identity first, then
+  // one desktop-browser retry. The previous Googlebot-impersonation retry
+  // was removed — deceptive, and useless against verifiers that check
+  // reverse DNS/IP ranges.
+  const userAgents = [honestUserAgent(), BROWSER_USER_AGENT];
 
   let lastError: unknown = null;
   for (const ua of userAgents) {

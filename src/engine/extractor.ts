@@ -1,6 +1,7 @@
 import { JSDOM } from "jsdom";
 import { Readability } from "@mozilla/readability";
 import { readResponseTextCapped, safeFetch } from "@/lib/ssrf";
+import { BROWSER_USER_AGENT, honestUserAgent } from "@/lib/utils";
 
 export interface ExtractedArticle {
   title: string | null;
@@ -21,30 +22,39 @@ export interface ExtractedArticle {
  * cybersyn folder.
  */
 export async function extractFullText(url: string, timeoutMs = 25_000): Promise<ExtractedArticle | null> {
-  try {
-    const res = await safeFetch(url, {
-      signal: AbortSignal.timeout(timeoutMs),
-      headers: {
-        "User-Agent": "Mozilla/5.0 (compatible; CyberCurator fulltext extractor)",
-        Accept: "text/html,application/xhtml+xml",
-      },
-      ssrf: {},
-      maxBytes: 5_100_000,
-    });
-    if (!res.ok) return null;
-    // Single capped read: res.text() can only be consumed once, so every
-    // check below runs against this buffer (the previous peek-then-read
-    // pattern threw on the second read and silently returned null).
-    const html = await readResponseTextCapped(res, 5_000_000);
-    const ctype = res.headers.get("content-type") ?? "";
-    if (!/text\/html|application\/xhtml/i.test(ctype) && !ctype.includes("html")) {
-      const peek = html.slice(0, 2000).toLowerCase();
-      if (!peek.includes("<html") && !peek.includes("<!doctype")) return null;
+  // UA policy (see honestUserAgent in utils): honest identity first, one
+  // browser-UA retry. A bot-walled page typically 403s or parses to nothing
+  // on the first pass; the retry only ever fetches publicly reachable HTML —
+  // paywalled/login/challenge pages still yield null and the caller falls
+  // back to the feed excerpt with source credit.
+  for (const ua of [honestUserAgent(), BROWSER_USER_AGENT]) {
+    try {
+      const res = await safeFetch(url, {
+        signal: AbortSignal.timeout(timeoutMs),
+        headers: {
+          "User-Agent": ua,
+          Accept: "text/html,application/xhtml+xml",
+        },
+        ssrf: {},
+        maxBytes: 5_100_000,
+      });
+      if (!res.ok) continue;
+      // Single capped read: res.text() can only be consumed once, so every
+      // check below runs against this buffer (the previous peek-then-read
+      // pattern threw on the second read and silently returned null).
+      const html = await readResponseTextCapped(res, 5_000_000);
+      const ctype = res.headers.get("content-type") ?? "";
+      if (!/text\/html|application\/xhtml/i.test(ctype) && !ctype.includes("html")) {
+        const peek = html.slice(0, 2000).toLowerCase();
+        if (!peek.includes("<html") && !peek.includes("<!doctype")) continue;
+      }
+      const parsed = parseArticle(html, url);
+      if (parsed) return parsed;
+    } catch {
+      continue;
     }
-    return parseArticle(html, url);
-  } catch {
-    return null;
   }
+  return null;
 }
 
 export function parseArticle(html: string, pageUrl: string): ExtractedArticle | null {
