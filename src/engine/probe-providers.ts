@@ -1,8 +1,15 @@
-import { getSettings, type Provider, AUTO_CHAIN } from "@/lib/settings";
+import {
+  getSettings,
+  getCustomProviders,
+  customProviderSlug,
+  autoChainDisplay,
+  type Provider,
+} from "@/lib/settings";
 import { safeFetch } from "@/lib/ssrf";
 
 export interface ProviderStatus {
-  provider: Provider;
+  /** Base provider id; custom endpoints use `custom:<slug>` so each gets its own row. */
+  provider: string;
   label: string;
   /** live | offline | not-configured | anonymous | n/a */
   state: string;
@@ -22,8 +29,8 @@ const LABELS: Record<Provider, string> = {
   builtin: "Builtin synonymizer",
 };
 
-function label(p: Provider): string {
-  return LABELS[p] ?? p;
+function label(p: string): string {
+  return LABELS[p as Provider] ?? p;
 }
 
 /** Lightweight reachability probe — no content generation, just GET /models. */
@@ -63,14 +70,14 @@ export async function probeProviders(): Promise<ProbeResult> {
   const s = getSettings();
   const out: ProviderStatus[] = [];
 
-  const push = (p: Provider, state: string, detail: string, ms: number | null = null) =>
-    out.push({ provider: p, label: label(p), state, detail, ms });
+  const push = (p: string, state: string, detail: string, ms: number | null = null, lbl?: string) =>
+    out.push({ provider: p, label: lbl ?? label(p), state, detail, ms });
 
   // Active provider resolution
   const active: Provider = s.rewriteProvider;
 
   if (active === "auto") {
-    push("auto", "configured", `chain: ${AUTO_CHAIN.join(" → ")}`);
+    push("auto", "configured", `chain: ${autoChainDisplay(s)}`);
   } else {
     push(active, "configured", "active provider");
   }
@@ -110,12 +117,22 @@ export async function probeProviders(): Promise<ProbeResult> {
     push("huggingface", "no-token", "HF_API_TOKEN not set");
   }
 
-  // Custom / local gateway
-  if (s.customBaseUrl) {
-    const r = await pingOpenAICompatible(s.customBaseUrl, 10000);
-    push("custom", r.ok ? "live" : "offline", r.ok ? s.customModel || "custom" : r.detail, r.ms);
+  // Custom gateways: the CUSTOM_LLM_PROVIDERS chain (in order), then the
+  // single legacy gateway. Each endpoint gets its own probe row.
+  const customs = getCustomProviders(s);
+  if (customs.length === 0) {
+    push("custom", "not-configured", "set CUSTOM_LLM_BASE_URL or CUSTOM_LLM_PROVIDERS");
   } else {
-    push("custom", "not-configured", "set CUSTOM_LLM_BASE_URL to use a local gateway");
+    for (const cp of customs) {
+      const r = await pingOpenAICompatible(cp.baseUrl, 10000);
+      push(
+        `custom:${customProviderSlug(cp.name)}`,
+        r.ok ? "live" : "offline",
+        r.ok ? cp.model || "custom" : r.detail,
+        r.ms,
+        `Custom · ${cp.name}`
+      );
+    }
   }
 
   // Builtin

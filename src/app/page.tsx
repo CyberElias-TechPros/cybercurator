@@ -102,11 +102,11 @@ export default async function Home({
           <div className="mx-auto max-w-[1280px] px-4 pb-10 pt-12 text-center sm:px-6 sm:pt-16 lg:px-8">
             <p className="pill pill-mint mx-auto">Curation Engine V2.4</p>
             <h1 className="font-display mx-auto mt-5 max-w-3xl text-[clamp(2.6rem,7.5vw,4.6rem)] font-bold uppercase leading-[0.95] tracking-[0.005em]">
-              Fresh stories, spun clean &amp; published hourly
+              Free APKs &amp; games, spun clean &amp; published hourly
             </h1>
             <p className="mx-auto mt-4 max-w-xl text-[15px] leading-relaxed text-[var(--text-dim)]">
-              Every item is fetched from tracked feeds, rewritten by AI, and shipped with its
-              original source credited — no duplication, no filler.
+              Every app and game story is fetched from tracked feeds, rewritten by AI, and
+              shipped with its original source credited — no duplication, no filler.
             </p>
 
             {/* Resolver-style search card */}

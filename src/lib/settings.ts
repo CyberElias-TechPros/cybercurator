@@ -180,6 +180,80 @@ export function getSettings(): Settings {
   };
 }
 
+// ── Custom gateway chain ──────────────────────────────────────────────────
+// Multiple OpenAI-compatible endpoints can be chained at the "custom" step
+// of the auto chain via the CUSTOM_LLM_PROVIDERS env var (a JSON array):
+//   [{"name":"Main PC","baseUrl":"https://...","model":"llama3.1","apiKey":"sk-..."}]
+// Entries are tried in order; a per-entry apiKey is optional (falls back to
+// CUSTOM_LLM_API_KEY, then keyless). The single legacy gateway
+// (customBaseUrl/customModel from settings or CUSTOM_LLM_*) runs last.
+export interface CustomProvider {
+  name: string;
+  baseUrl: string;
+  model: string;
+  apiKey: string;
+}
+
+export function customProviderSlug(name: string): string {
+  const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+  return slug || "custom";
+}
+
+export function getCustomProviders(s: Settings): CustomProvider[] {
+  const out: CustomProvider[] = [];
+  const raw = process.env.CUSTOM_LLM_PROVIDERS?.trim();
+  if (raw) {
+    try {
+      const parsed: unknown = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        for (const entry of parsed) {
+          if (!entry || typeof entry !== "object") continue;
+          const e = entry as Record<string, unknown>;
+          const baseUrl = typeof e.baseUrl === "string" ? e.baseUrl.trim() : "";
+          if (!baseUrl) continue;
+          out.push({
+            name:
+              typeof e.name === "string" && e.name.trim()
+                ? e.name.trim()
+                : `Custom ${out.length + 1}`,
+            baseUrl,
+            model: typeof e.model === "string" ? e.model.trim() : "",
+            apiKey:
+              (typeof e.apiKey === "string" ? e.apiKey : "") ||
+              process.env.CUSTOM_LLM_API_KEY ||
+              "",
+          });
+        }
+      } else {
+        console.warn("[settings] CUSTOM_LLM_PROVIDERS must be a JSON array — ignoring");
+      }
+    } catch {
+      console.warn("[settings] CUSTOM_LLM_PROVIDERS is not valid JSON — ignoring");
+    }
+  }
+  if (s.customBaseUrl.trim()) {
+    out.push({
+      name: "Custom",
+      baseUrl: s.customBaseUrl.trim(),
+      model: s.customModel,
+      apiKey: process.env.CUSTOM_LLM_API_KEY || "",
+    });
+  }
+  return out;
+}
+
+/** Human-readable auto-chain for the admin probes, with the custom step expanded to endpoint names. */
+export function autoChainDisplay(s: Settings): string {
+  const customs = getCustomProviders(s);
+  return AUTO_CHAIN.map((p) =>
+    p === "custom"
+      ? customs.length > 0
+        ? customs.map((c) => c.name).join(" → ")
+        : "custom (not set)"
+      : p
+  ).join(" → ");
+}
+
 export function saveSetting(key: string, value: string) {
   const d = db();
   d

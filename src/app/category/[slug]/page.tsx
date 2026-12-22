@@ -4,12 +4,40 @@ import { PostCard, categoryPillClass } from "@/components/PostCard";
 import { Header } from "@/components/Header";
 import { Footer } from "@/components/Footer";
 import Link from "next/link";
+import type { Metadata } from "next";
 
 export const dynamic = "force-dynamic";
 
 function slugifyCategory(c: string): string {
   return c.toLowerCase().replace(/\s+/g, "-");
 }
+const CATEGORY_SEO: Record<string, string> = {
+  apps: "Download free Android APKs and follow the latest app news — new releases, updates and mod picks, curated hourly from top Android feeds, rewritten clean, and credited to their sources.",
+  games: "Free Android games coverage — new releases, updates, mod APK picks and mobile-gaming stories, curated hourly from top gaming feeds, rewritten clean, and credited to their sources.",
+};
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ slug: string }>;
+}): Promise<Metadata> {
+  const { slug } = await params;
+  const label = slug.replace(/-/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+  const title =
+    slug === "apps"
+      ? "Android Apps — Latest APKs, News & Downloads"
+      : slug === "games"
+        ? "Android Games — Latest APKs, Mods & News"
+        : label;
+  return {
+    title,
+    description:
+      CATEGORY_SEO[slug] ??
+      `${label} stories on APK Vault — pulled from tracked feeds, rewritten by AI, and published with full source credit.`,
+    alternates: { canonical: `/category/${slug}` },
+  };
+}
+
 
 export default async function CategoryPage({
   params,
@@ -41,6 +69,9 @@ export default async function CategoryPage({
 
   const label = slug.replace(/-/g, " ");
   const current = matches[0]?.category ?? label;
+  const seoIntro =
+    CATEGORY_SEO[slug] ??
+    `${current} — every story below was pulled from a tracked feed, rewritten by AI, and published with full source credit.`;
 
   const allCategories = d
     .prepare(
@@ -92,6 +123,7 @@ export default async function CategoryPage({
             <h1 className="font-display mt-1 text-[clamp(2rem,5.5vw,3.4rem)] font-bold uppercase leading-[1.0]">
               Browse — {current}
             </h1>
+            <p className="mt-3 max-w-2xl text-sm leading-relaxed text-[var(--text-dim)]">{seoIntro}</p>
           </div>
           <div className="flex items-center gap-2">
             <span className="mono-label">Sort by</span>
