@@ -89,7 +89,7 @@ You can pin a single provider instead of `auto` via `REWRITE_PROVIDER=kilo` (or 
 | GUID + title duplicate check | `UNIQUE(feed_id, guid)` + content-hash dedupe |
 | `store_images` to uploads dir | R2 or `public/media` local storage |
 | `post_footer` with `%link%` | `linkToSource` credit line |
-| `canonical_link` option | `canonicalToSource` `<link rel=canonical>` |
+| `canonical_link` option | Posts always self-canonical (`<link rel=canonical>` to own URL) |
 | Pseudo-cron / real cron | In-process scheduler (`SCHEDULER_MODE=in-process`) or external cron hitting `/api/run` |
 | `rel="canonical"` to source | Same, on published post pages |
 
@@ -136,7 +136,7 @@ You can pin a single provider instead of `auto` via `REWRITE_PROVIDER=kilo` (or 
 - Set `DATA_DIR` to a persistent path.
 - Pick your provider chain: `auto` is the default; use the *Test providers* button to confirm reachability before enabling auto-publish.
 - Decide `MEDIA_STORAGE` (local vs R2) and configure accordingly.
-- Enable `CANONICAL_TO_SOURCE` + `LINK_TO_SOURCE` for SEO credit to the original publishers.
+- `LINK_TO_SOURCE` credits original publishers; posts always canonical to themselves.
 - For serverless, enable the GitHub Actions scheduler (secrets `NEXT_PUBLIC_SITE_URL` + `ADMIN_TOKEN`) or your own cron hitting `POST /api/run`. Local media storage is unavailable serverless — use `MEDIA_STORAGE=r2`.
 
 ## License

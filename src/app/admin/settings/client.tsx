@@ -204,10 +204,6 @@ export function SettingsClient({ initial }: { initial: Settings }) {
             Credit source
           </label>
           <label className="flex items-center gap-2 text-sm">
-            <input type="checkbox" checked={s.canonicalToSource} onChange={(e) => patch("canonicalToSource", e.target.checked)} className="size-4 accent-[var(--accent)]" />
-            Canonical to source
-          </label>
-          <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" checked={s.autoPublish} onChange={(e) => patch("autoPublish", e.target.checked)} className="size-4 accent-[var(--accent)]" />
             Auto-publish
           </label>

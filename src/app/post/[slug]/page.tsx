@@ -28,14 +28,13 @@ function safeHttpUrl(raw: string | null | undefined): string | undefined {
 }
 
 /**
- * Per-post metadata: title, description, canonical (pointed at the original
- * source for SEO credit when enabled), full Open Graph article tags, and
+ * Per-post metadata: title, description, canonical (always self-referential —
+ * posts are original rewrites published under our own domain), Open Graph tags, and
  * Twitter cards. This is what search engines + social previewers read.
  */
 export async function generateMetadata({ params }: { params: Promise<Params> }): Promise<Metadata> {
   const { slug } = await params;
   const d = db();
-  const s = getSettings();
   const post = d
     .prepare("SELECT * FROM posts WHERE status = 'published' AND published_slug = ?")
     .get(slug) as unknown as PostRow | undefined;
@@ -43,15 +42,13 @@ export async function generateMetadata({ params }: { params: Promise<Params> }):
 
   const postUrl = absFor(`/post/${post.published_slug}`);
   const ogImage = post.og_image ? (post.og_image.startsWith("http") ? post.og_image : absFor(post.og_image)) : undefined;
-  const sourceUrl = safeHttpUrl(post.source_url);
   const ogDesc = post.excerpt_text?.slice(0, 200) ?? "A curated, AI-rewritten story.";
 
   return {
     title: post.title,
     description: ogDesc,
     alternates: {
-      // Credit the original source when canonical-to-source is on.
-      canonical: s.canonicalToSource && sourceUrl ? sourceUrl : postUrl,
+      canonical: postUrl,
     },
     openGraph: {
       type: "article",
