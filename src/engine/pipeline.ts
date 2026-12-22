@@ -1,6 +1,6 @@
 import { db, instanceId, now, purgeRetentionData, type FeedRow, type PostRow } from "@/lib/db";
 import { getSettings, type Provider } from "@/lib/settings";
-import { escapeHtml, sanitizeHtml, wordCount, readingTime, slugify, uniqueSlug } from "@/lib/utils";
+import { escapeHtml, sanitizeHtml, wordCount, readingTime, slugify, uniqueSlug, honestUserAgent } from "@/lib/utils";
 import { sha256 } from "@/lib/crypto";
 import { readResponseBufferCapped, safeFetch } from "@/lib/ssrf";
 import { detectNearDup } from "@/lib/dedupe-near";
@@ -70,8 +70,8 @@ async function localizeImages(
       const res = await safeFetch(abs, {
         signal: AbortSignal.timeout(30_000),
         headers: sourceUrl
-          ? { "User-Agent": "Mozilla/5.0 (compatible; CyberCurator media fetcher)", Referer: sourceUrl }
-          : { "User-Agent": "Mozilla/5.0 (compatible; CyberCurator media fetcher)" },
+          ? { "User-Agent": honestUserAgent(), Referer: sourceUrl }
+          : { "User-Agent": honestUserAgent() },
         ssrf: {},
       });
       if (!res.ok) return null;

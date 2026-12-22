@@ -1,7 +1,7 @@
 // Feed autodiscovery + view-counter helpers (pure functions in utils.ts).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { findFeedLink, looksLikeHtml, isBotUserAgent } from "../src/lib/utils.ts";
+import { BROWSER_USER_AGENT, findFeedLink, honestUserAgent, looksLikeHtml, isBotUserAgent } from "../src/lib/utils.ts";
 
 test("findFeedLink finds an RSS alternate link", () => {
   const html = `<html><head><title>x</title><link rel="alternate" type="application/rss+xml" title="Feed" href="https://example.com/feed.xml"></head></html>`;
@@ -38,4 +38,15 @@ test("isBotUserAgent flags crawlers, passes browsers", () => {
   assert.equal(isBotUserAgent("facebookexternalhit/1.1"), true);
   assert.equal(isBotUserAgent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/130.0 Safari/537.36"), false);
   assert.equal(isBotUserAgent(""), false);
+});
+
+test("honestUserAgent identifies the site (no crawler impersonation)", () => {
+  const ua = honestUserAgent();
+  assert.ok(ua.startsWith("APKVault/1.0 (+http"), ua);
+  assert.ok(!/googlebot|bingbot/i.test(ua), ua);
+});
+
+test("BROWSER_USER_AGENT is a desktop Chrome string", () => {
+  assert.ok(BROWSER_USER_AGENT.includes("Chrome/"));
+  assert.ok(!/bot/i.test(BROWSER_USER_AGENT));
 });

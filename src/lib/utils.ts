@@ -295,3 +295,20 @@ export function findFeedLink(html: string): string | null {
 export function isBotUserAgent(ua: string): boolean {
   return /bot|crawl|spider|slurp|bingpreview|facebookexternalhit|twitterbot|whatsapp|telegram|discordbot|semrush|ahrefs|mj12|dotbot|petalbot|bytespider/i.test(ua);
 }
+
+/**
+ * Outbound-fetch identity policy (feeds, extraction, media):
+ * 1) Honest bot UA carrying our site URL — publishers can identify and
+ *    allowlist us, the way Googlebot/Bingbot identify themselves.
+ * 2) One desktop-browser UA retry for publicly reachable pages sitting
+ *    behind simple UA filters.
+ * Never impersonate third-party crawlers (Googlebot etc.), and never use
+ * UA tricks against paywalls, logins, CAPTCHAs or JS challenges — content
+ * protected that way is used as feed excerpt + credit link instead.
+ */
+export function honestUserAgent(): string {
+  return `APKVault/1.0 (+${siteBaseUrl()})`;
+}
+
+export const BROWSER_USER_AGENT =
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36";
