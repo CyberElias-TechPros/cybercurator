@@ -182,7 +182,7 @@ export default async function CategoryPage({
 
             {providers.length > 0 && (
               <div className="glass p-5">
-                <p className="eyebrow">Spun by</p>
+                <p className="eyebrow">AI provider</p>
                 <div className="mt-3 flex flex-wrap gap-1.5">
                   <Link
                     href={providerHref(null)}

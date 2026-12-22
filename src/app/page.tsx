@@ -10,11 +10,11 @@ export const dynamic = "force-dynamic";
 
 const PAGE_SIZE = 9;
 
-const STEPS = [
-  { no: "01", title: "Fetch", text: "Tracked RSS and Atom feeds are polled every hour and new items are captured with their source intact." },
-  { no: "02", title: "Extract", text: "Thin feed items are expanded into full articles with a Readability pass over the original page." },
-  { no: "03", title: "Spin", text: "A free-first AI provider chain rewrites each story in its own words — facts, names, and quotes preserved." },
-  { no: "04", title: "Publish", text: "Images are localized, near-duplicates are held for review, and the story ships with source credit." },
+const BENEFITS = [
+  { no: "01", title: "Fresh every day", text: "New app and game coverage lands daily — releases, updates, and the mod picks people actually search for." },
+  { no: "02", title: "Credited sources", text: "Every story links back to its original publisher. Read fast here, or follow the trail to the source." },
+  { no: "03", title: "Fast on any phone", text: "Lightweight, bloat-free pages in light or dark mode, made to load quickly on any connection." },
+  { no: "04", title: "Free, always", text: "Free to read, forever. Take the RSS feed with you and never miss a drop." },
 ];
 
 export default async function Home({
@@ -109,13 +109,13 @@ export default async function Home({
       {!isFiltered ? (
         <section className="hero-grid border-b border-[var(--border)]">
           <div className="mx-auto max-w-[1280px] px-4 pb-10 pt-12 text-center sm:px-6 sm:pt-16 lg:px-8">
-            <p className="pill pill-mint mx-auto">Curation Engine V2.4</p>
+            <p className="pill pill-mint mx-auto">Updated daily</p>
             <h1 className="font-display mx-auto mt-5 max-w-3xl text-[clamp(2.6rem,7.5vw,4.6rem)] font-bold uppercase leading-[0.95] tracking-[0.005em]">
-              Free APKs &amp; games, spun clean &amp; published hourly
+              Free APKs &amp; games, fresh every day
             </h1>
             <p className="mx-auto mt-4 max-w-xl text-[15px] leading-relaxed text-[var(--text-dim)]">
-              Every app and game story is fetched from tracked feeds, rewritten by AI, and
-              shipped with its original source credited — no duplication, no filler.
+              The latest apps, games, updates and mod picks — published daily with full
+              source credit and zero filler.
             </p>
 
             {/* Resolver-style search card */}
@@ -161,7 +161,7 @@ export default async function Home({
                   </select>
                 </div>
                 <div>
-                  <label htmlFor="hero-provider" className={labelCls}>Spun by</label>
+                  <label htmlFor="hero-provider" className={labelCls}>AI provider</label>
                   <select id="hero-provider" name="provider" defaultValue={provider ?? ""} className={selectCls}>
                     <option value="">Any spinner</option>
                     {providerRows.map((r) => (
@@ -246,7 +246,7 @@ export default async function Home({
                 <p className="mx-auto mt-2 max-w-sm text-sm text-[var(--text-dim)]">
                   {isFiltered
                     ? "No published stories match those filters. Try a different term or clear the filters."
-                    : "No stories have been published yet. Add a feed in admin, then run the curation engine."}
+                    : "Nothing here yet — fresh coverage lands daily. Check back soon."}
                 </p>
                 {isFiltered && (
                   <Link href="/" className="btn btn-primary btn-pill btn-sm mt-5">Clear filters</Link>
@@ -300,15 +300,15 @@ export default async function Home({
             )}
 
             {!isFiltered && (
-              <section id="how-it-works" className="mt-14 scroll-mt-28">
-                <p className="eyebrow">Section 02 — The pipeline</p>
+              <section id="why-apk-vault" className="mt-14 scroll-mt-28">
+                <p className="eyebrow">Section 02 — Why APK Vault</p>
                 <h2 className="font-display mt-1 text-[clamp(1.6rem,3.5vw,2.3rem)] font-bold uppercase leading-none">
-                  How curation works
+                  Built for players
                 </h2>
                 <div className="mt-5 grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">
-                  {STEPS.map((s) => (
+                  {BENEFITS.map((s) => (
                     <div key={s.no} className="glass card-hover p-5">
-                      <p className="mono-label !text-[var(--accent)]">Step {s.no}</p>
+                      <p className="mono-label !text-[var(--accent)]">{s.no}</p>
                       <h3 className="font-display mt-2 text-2xl font-bold uppercase leading-none">{s.title}</h3>
                       <p className="mt-2 text-sm leading-relaxed text-[var(--text-dim)]">{s.text}</p>
                     </div>
@@ -350,8 +350,7 @@ export default async function Home({
                 {[
                   ["Feeds tracked", feedsTracked.toLocaleString()],
                   ["Stories published", grandTotal.toLocaleString()],
-                  ["Active spinner", settings.rewriteProvider.toUpperCase()],
-                ].map(([k, v]) => (
+                                  ].map(([k, v]) => (
                   <div key={k} className="flex items-center justify-between gap-3 border-b border-[var(--border)] py-2.5 last:border-b-0">
                     <dt className="mono-label">{k}</dt>
                     <dd className="font-mono text-sm font-semibold">{v}</dd>
