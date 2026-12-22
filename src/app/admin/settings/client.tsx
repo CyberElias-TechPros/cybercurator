@@ -136,8 +136,10 @@ export function SettingsClient({ initial }: { initial: Settings }) {
           <p className="mt-2 text-[11px] text-[var(--text-dim)]">
             Set <code className="rounded bg-[var(--surface-2)] px-1">CUSTOM_LLM_BASE_URL</code> +{" "}
             <code className="rounded bg-[var(--surface-2)] px-1">CUSTOM_LLM_MODEL</code> (and optionally{" "}
-            <code className="rounded bg-[var(--surface-2)] px-1">CUSTOM_LLM_API_KEY</code>) to plug in a local gateway. A
-            tunnel URL works even when the app is hosted.
+            <code className="rounded bg-[var(--surface-2)] px-1">CUSTOM_LLM_API_KEY</code>) for a single gateway — or set{" "}
+            <code className="rounded bg-[var(--surface-2)] px-1">CUSTOM_LLM_PROVIDERS</code> to a JSON array of endpoints
+            (each with name, baseUrl, model, and optional apiKey) to chain several gateways. A tunnel URL works even
+            when the app is hosted.
           </p>
         </div>
 

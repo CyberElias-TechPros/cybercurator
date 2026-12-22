@@ -1,4 +1,10 @@
-import { getSettings, type Provider, AUTO_CHAIN } from "@/lib/settings";
+import {
+  getSettings,
+  getCustomProviders,
+  customProviderSlug,
+  type Provider,
+  AUTO_CHAIN,
+} from "@/lib/settings";
 import { wordCount, sanitizeHtml } from "@/lib/utils";
 import { recordProviderStat } from "@/lib/db";
 import { readResponseTextCapped, safeFetch } from "@/lib/ssrf";
@@ -240,20 +246,25 @@ async function chatOpenRouter(key: string, model: string, system: string, user: 
     headers: {
       Authorization: `Bearer ${key}`,
       "HTTP-Referer": "https://github.com/cybercurator",
-      "X-Title": "CyberCurator",
+      "X-Title": "APK Vault",
     },
     timeoutMs: 120_000,
   });
 }
 
-async function chatCustom(base: string, model: string, system: string, user: string): Promise<ChatOut> {
+async function chatCustom(
+  base: string,
+  model: string,
+  apiKey: string,
+  system: string,
+  user: string
+): Promise<ChatOut> {
   // A local/self-hosted OpenAI-compatible gateway (Ollama, OmniRoute, a
   // tunnel to a home box, etc.). No key needed unless the gateway demands one.
-  if (!base) throw new Error("CUSTOM_LLM_BASE_URL not set");
+  if (!base) throw new Error("custom gateway base URL not set");
+  const key = apiKey || process.env.CUSTOM_LLM_API_KEY || "";
   return chatOpenAICompatible("Custom", base, model || "gpt-4o-mini", system, user, {
-    headers: process.env.CUSTOM_LLM_API_KEY
-      ? { Authorization: `Bearer ${process.env.CUSTOM_LLM_API_KEY}` }
-      : {},
+    headers: key ? { Authorization: `Bearer ${key}` } : {},
     timeoutMs: 180_000,
   });
 }
@@ -371,7 +382,8 @@ export async function rewrite(
     }
     const providerStartedAt = Date.now();
     try {
-      let out: ChatOut;
+      let out!: ChatOut;
+      let customHit: { name: string; slug: string; model: string } | null = null;
       switch (p) {
         case "kilo":
           out = await chatKilo(s.kiloBaseUrl, s.kiloModel, system, user);
@@ -385,9 +397,36 @@ export async function rewrite(
         case "ollama":
           out = await chatOllama(s.ollamaBaseUrl, s.ollamaModel, system, user);
           break;
-        case "custom":
-          out = await chatCustom(s.customBaseUrl, s.customModel, system, user);
+        case "custom": {
+          // Sub-chain: every configured custom gateway, in order, until one
+          // answers. The legacy single gateway (if any) is the last entry.
+          const customs = getCustomProviders(s);
+          if (customs.length === 0) {
+            throw new Error(
+              "no custom gateway configured (set CUSTOM_LLM_BASE_URL or CUSTOM_LLM_PROVIDERS)"
+            );
+          }
+          let lastErr: Error | null = null;
+          for (const cp of customs) {
+            try {
+              out = await chatCustom(cp.baseUrl, cp.model, cp.apiKey, system, user);
+              customHit = {
+                name: cp.name,
+                slug: customProviderSlug(cp.name),
+                model: cp.model || "gpt-4o-mini",
+              };
+              lastErr = null;
+              break;
+            } catch (e) {
+              lastErr = e as Error;
+              attempts.push(
+                `custom:${customProviderSlug(cp.name)}: ${lastErr.message.slice(0, 100)}`
+              );
+            }
+          }
+          if (lastErr) throw lastErr;
           break;
+        }
         case "openrouter":
           out = await chatOpenRouter(process.env.OPENROUTER_API_KEY ?? "", s.openrouterModel, system, user);
           break;
@@ -410,17 +449,20 @@ export async function rewrite(
         huggingface: s.hfModel,
         custom: s.customModel || "custom",
       };
-      const model = modelName[p] ?? p;
-      recordProviderStat(p, model, "ok", Date.now() - providerStartedAt);
+      const model =
+        p === "custom" && customHit ? customHit.model : modelName[p] ?? p;
+      const statProvider =
+        p === "custom" && customHit ? `custom:${customHit.slug}` : p;
+      recordProviderStat(statProvider, model, "ok", Date.now() - providerStartedAt);
       const result: RewriteResult = {
         title: out.title || title,
         contentHtml: sanitizeHtml(out.html),
-        provider: p,
+        provider: p === "custom" && customHit ? `Custom (${customHit.name})` : p,
         model,
         spun: true,
       };
       breakerSuccess(p);
-      CACHE.set(cKey, { key: cKey, title: result.title, html: result.contentHtml, provider: p, model });
+      CACHE.set(cKey, { key: cKey, title: result.title, html: result.contentHtml, provider: result.provider, model });
       if (CACHE.size > CACHE_MAX) {
         // simple FIFO eviction of the oldest entries
         const first = CACHE.keys().next().value;
