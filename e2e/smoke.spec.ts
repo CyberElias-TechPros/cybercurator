@@ -1,5 +1,5 @@
-import { test, expect } from "@playwright/test";
-import { seedE2EPost, E2E_SLUG } from "./seed";
+import { test, expect } from "./fixtures";
+import { E2E_SLUG } from "./seed";
 
 // Public-copy invariant (PRs #8/#9): internal mechanics never reach indexable pages.
 const LEXICON = [
@@ -13,10 +13,7 @@ const LEXICON = [
   "fetch → extract",
 ];
 
-test.beforeAll(async ({ page }) => {
-  await page.goto("/"); // ensures schema exists before direct DB seeding
-  seedE2EPost();
-});
+// Seeding happens once per worker via the auto `seedOnce` fixture (see fixtures.ts).
 
 test("home renders brand + hero with no mechanics leaks", async ({ page }) => {
   await page.goto("/");

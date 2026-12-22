@@ -1,11 +1,8 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./fixtures";
 import AxeBuilder from "@axe-core/playwright";
-import { seedE2EPost, E2E_SLUG } from "./seed";
+import { E2E_SLUG } from "./seed";
 
-test.beforeAll(async ({ page }) => {
-  await page.goto("/");
-  seedE2EPost();
-});
+// Seeding happens once per worker via the auto `seedOnce` fixture (see fixtures.ts).
 
 for (const path of ["/", `/post/${E2E_SLUG}`, "/category/games", "/privacy", "/terms"]) {
   test(`a11y: ${path} has no serious/critical violations`, async ({ page }) => {
