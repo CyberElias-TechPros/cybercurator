@@ -82,9 +82,21 @@ npx tsx scripts/seed-demo.ts    # seed a demo feed + run one spin
 
 ## Testing
 
-- Unit (Vitest) for pure logic: `sanitizeHtml`, `slugify`, `dedupe-near`,
-  provider-chain fallback.
-- Integration (msw-mocked feeds + LLM) for `pipeline.runFeed`.
-- E2E (Playwright) for: add feed → run → post lands `ready` → publish →
-  page renders with JSON-LD.
-- A11y gate: `@axe-core/playwright` WCAG 2.2 AA on `/`, `/post/*`, `/category/*`.
+- Unit (`node --test`, `npm test`) for pure logic in `src/lib/utils.ts`:
+  sanitisation, slugify, feed autodiscovery, UA policy, settings parsing.
+- E2E (Playwright), integration coverage, and the WCAG 2.2 AA a11y gate are
+  roadmap items (§7–§8 of doc 26) — not yet in CI. Do not claim otherwise.
+
+## Governing framework — read before implementing anything
+
+This project runs under the Universal Application Development Coverage
+framework: `docs/skills/26-universal-coverage-framework.md`. In short:
+
+- Owner briefs are incomplete by default. Discover hidden requirements with
+  the §3 question list before building; a visible feature is never the spec.
+- Work in three modes: discovery → autonomous implementation →
+  independent verification (anti-partial sweep: no mock UI, dead links,
+  fabricated data, or unwired handlers).
+- Feature completeness (§5) and maturity scores (§7) in doc 26 are living
+  documents — update them when a feature's state changes. Release blockers
+  (§7 B1–B4) override any average score; §9 gates must all pass.
