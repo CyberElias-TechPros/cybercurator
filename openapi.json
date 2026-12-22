@@ -3,129 +3,310 @@
   "info": {
     "title": "CyberCurator API",
     "version": "1.0.0",
-    "description": "Curation engine + blog management API. Read routes are public (feeds, posts, providers, health); mutation routes require the admin cookie (cookie: cc_admin == ADMIN_TOKEN)."
+    "description": "Curation engine + blog management API. Public: GET /health and GET /feeds (minimal fields). Everything else requires admin auth: a signed session cookie (POST /auth with ADMIN_TOKEN) or an Authorization: Bearer <ADMIN_TOKEN> header. POST /run runs all due feeds (or one feed with {feedId})."
   },
-  "servers": [{ "url": "/api" }],
+  "servers": [
+    {
+      "url": "/api"
+    }
+  ],
   "components": {
     "securitySchemes": {
-      "adminCookie": { "type": "apiKey", "in": "cookie", "name": "cc_admin" }
+      "adminBearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "ADMIN_TOKEN"
+      },
+      "adminCookie": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "cc_admin",
+        "description": "Signed 24h session minted by POST /auth"
+      }
     }
   },
-  "security": [{ "adminCookie": [] }],
   "paths": {
+    "/health": {
+      "get": {
+        "summary": "Liveness and readiness (public)",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Healthy"
+          },
+          "503": {
+            "description": "Unhealthy"
+          }
+        }
+      }
+    },
+    "/auth": {
+      "post": {
+        "summary": "Exchange ADMIN_TOKEN for a signed session cookie (rate-limited)",
+        "responses": {
+          "200": {
+            "description": "Session cookie set"
+          },
+          "401": {
+            "description": "Invalid token"
+          },
+          "429": {
+            "description": "Too many attempts"
+          }
+        }
+      },
+      "delete": {
+        "summary": "Log out (clear session cookie)",
+        "responses": {
+          "200": {
+            "description": "Logged out"
+          },
+          "401": {
+            "description": "Not authenticated"
+          }
+        }
+      }
+    },
     "/feeds": {
       "get": {
-        "summary": "List feeds",
-        "security": [],
-        "responses": { "200": { "description": "Active feeds (public) or all feeds (authed)." } }
+        "summary": "List feeds (public minimal fields; full rows when authed)",
+        "responses": {
+          "200": {
+            "description": "Feeds"
+          }
+        }
       },
       "post": {
-        "summary": "Add / upsert a feed",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "required": ["url"],
-                "properties": {
-                  "url": { "type": "string", "format": "uri" },
-                  "name": { "type": "string" },
-                  "category": { "type": "string", "default": "News" },
-                  "interval_minutes": { "type": "integer", "default": 60, "minimum": 0 },
-                  "max_items": { "type": "integer", "default": 5, "minimum": 1 },
-                  "preferred_provider": { "type": ["string", "null"] }
-                }
-              }
-            }
+        "summary": "Create or update a feed (admin)",
+        "security": [
+          {
+            "adminBearer": []
+          },
+          {
+            "adminCookie": []
           }
-        },
+        ],
         "responses": {
-          "201": { "description": "Feed created." },
-          "400": { "description": "Bad URL." },
-          "401": { "description": "Not authenticated." }
+          "201": {
+            "description": "Feed"
+          },
+          "400": {
+            "description": "Invalid URL"
+          },
+          "401": {
+            "description": "Not authenticated"
+          }
         }
       }
     },
     "/feeds/{id}": {
-      "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }],
       "patch": {
-        "summary": "Update a feed (interval, category, active, preferred_provider).",
-        "responses": { "200": { "description": "Updated feed." }, "404": { "description": "Not found." } }
+        "summary": "Update a feed (admin)",
+        "responses": {
+          "200": {
+            "description": "Updated feed"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
       },
-      "delete": { "summary": "Delete a feed + its posts.", "responses": { "200": { "description": "Deleted." } } }
+      "delete": {
+        "summary": "Delete a feed (admin, cascades posts/runs)",
+        "responses": {
+          "200": {
+            "description": "Deleted"
+          }
+        }
+      }
     },
     "/feeds/{id}/run": {
-      "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }],
-      "post": { "summary": "Run the pipeline for one feed now.", "responses": { "200": { "description": "RunSummary." } } }
+      "post": {
+        "summary": "Run one feed now (admin)",
+        "responses": {
+          "200": {
+            "description": "Run summary"
+          },
+          "404": {
+            "description": "Not found, inactive, or already running"
+          }
+        }
+      }
     },
     "/run": {
       "post": {
-        "security": [],
-        "summary": "Run all due feeds (Vercel Cron / external cron entrypoint).",
-        "responses": { "200": { "description": "Array of RunSummary." } }
+        "summary": "Run one feed {feedId} or all due feeds (admin)",
+        "responses": {
+          "200": {
+            "description": "Run summary or summaries"
+          },
+          "401": {
+            "description": "Authentication required"
+          }
+        },
+        "security": [
+          {
+            "adminBearer": []
+          },
+          {
+            "adminCookie": []
+          }
+        ]
       }
     },
     "/posts": {
       "get": {
-        "security": [],
-        "summary": "List posts, filterable by status / feed / q.",
+        "summary": "List posts with status/feed/search filters (admin)",
         "parameters": [
-          { "name": "status", "in": "query", "schema": { "type": "string", "default": "all" } },
-          { "name": "feed_id", "in": "query", "schema": { "type": "integer" } },
-          { "name": "q", "in": "query", "schema": { "type": "string" } },
-          { "name": "limit", "in": "query", "schema": { "type": "integer", "default": 50, "maximum": 100 } },
-          { "name": "offset", "in": "query", "schema": { "type": "integer", "default": 0 } }
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "feed_id",
+            "in": "query",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
         ],
-        "responses": { "200": { "description": "Posts + next_cursor." } }
+        "responses": {
+          "200": {
+            "description": "Posts"
+          }
+        }
       },
       "post": {
-        "summary": "Ingest a one-off article URL into the pipeline (idempotent by content-hash).",
+        "summary": "Ingest a one-off article by URL (admin)",
+        "responses": {
+          "201": {
+            "description": "Post"
+          },
+          "400": {
+            "description": "Invalid URL"
+          }
+        }
+      }
+    },
+    "/posts/{id}": {
+      "patch": {
+        "summary": "Publish, discard, or retry a post (admin)",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
                 "type": "object",
-                "required": ["url"],
                 "properties": {
-                  "url": { "type": "string", "format": "uri" },
-                  "category": { "type": "string" },
-                  "publish": { "type": "boolean", "default": false }
+                  "action": {
+                    "type": "string",
+                    "enum": [
+                      "publish",
+                      "discard",
+                      "retry"
+                    ]
+                  }
                 }
               }
             }
           }
         },
         "responses": {
-          "201": { "description": "Created + processed." },
-          "200": { "description": "Already ingested (idempotent)." }
+          "200": {
+            "description": "Done"
+          },
+          "400": {
+            "description": "Unknown action"
+          }
         }
       }
     },
-    "/posts/{id}": {
-      "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }],
-      "patch": {
-        "summary": "Review action: publish / discard / retry.",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "required": ["action"],
-                "properties": { "action": { "enum": ["publish", "discard", "retry"] } }
-              }
-            }
+    "/settings": {
+      "get": {
+        "summary": "Get settings with secrets redacted (admin). Add ?probe=1 for live provider pings.",
+        "responses": {
+          "200": {
+            "description": "Settings"
           }
-        },
-        "responses": { "200": { "description": "Action applied." }, "400": { "description": "Unknown action." } }
+        }
+      },
+      "put": {
+        "summary": "Partially update settings (admin). Only provided keys are written.",
+        "responses": {
+          "200": {
+            "description": "Updated settings"
+          },
+          "400": {
+            "description": "Invalid enum value"
+          }
+        }
+      },
+      "post": {
+        "summary": "Legacy alias: wipe all stored settings (admin)"
       }
     },
-    "/settings": {
-      "get": { "summary": "Read settings + provider liveness.", "responses": { "200": { "description": "Settings." } } },
-      "put": { "summary": "Update settings (provider, models, media, alerts, thresholds).", "responses": { "200": { "description": "Updated." } } }
+    "/settings/reset": {
+      "post": {
+        "summary": "Delete all stored settings; env/defaults take over (admin)",
+        "responses": {
+          "200": {
+            "description": "Settings reset to defaults"
+          }
+        }
+      }
     },
-    "/providers": { "get": { "summary": "Ping every configured gateway; report live/offline + latency.", "security": [], "responses": { "200": { "description": "Status per provider." } } } },
-    "/providers/stats": { "get": { "summary": "Spin delivery stats per provider over a window.", "parameters": [{ "name": "window", "in": "query", "schema": { "type": "string", "default": "24h" } }], "responses": { "200": { "description": "Per-provider success/error/latency." } } } },
-    "/health": { "get": { "security": [], "summary": "Liveness + readiness.", "responses": { "200": { "description": "Healthy." }, "503": { "description": "Degraded." } } } },
-    "/auth": { "post": { "security": [], "summary": "Sign in (sets admin cookie from ADMIN_TOKEN).", "responses": { "200": { "description": "OK." }, "401": { "description": "Bad token." } } } } }
+    "/providers": {
+      "get": {
+        "summary": "Live reachability probe of every AI gateway (admin)",
+        "responses": {
+          "200": {
+            "description": "Provider statuses"
+          }
+        }
+      }
+    },
+    "/providers/stats": {
+      "get": {
+        "summary": "Per-provider success/latency stats (admin). window=minutes, max 43200 (30d).",
+        "parameters": [
+          {
+            "name": "window",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "default": 60
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Stats"
+          }
+        }
+      }
+    }
   }
-
+}

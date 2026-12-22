@@ -1,6 +1,12 @@
-import { adminToken, ADMIN_COOKIE } from "@/lib/auth-tokens";
+import { ADMIN_COOKIE, verifyAdminSession } from "@/lib/auth-tokens";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import type { Metadata } from "next";
+
+export const metadata: Metadata = {
+  title: "Admin access",
+  robots: { index: false, follow: false },
+};
 
 export const dynamic = "force-dynamic";
 
@@ -8,7 +14,7 @@ export const dynamic = "force-dynamic";
 // visitors here, so this page must not run the guard.
 export default async function LoginPage() {
   const store = await cookies();
-  if (store.get(ADMIN_COOKIE)?.value === adminToken()) {
+  if (verifyAdminSession(store.get(ADMIN_COOKIE)?.value)) {
     redirect("/admin");
   }
   return (

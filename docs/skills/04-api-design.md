@@ -1,7 +1,7 @@
 # Skill 04 — API Design
 
 **Purpose:** the `/api/*` routes are consumed by the admin UI, external
-schedulers (Vercel Cron), and possibly third parties. They need consistent
+schedulers (external cron), and possibly third parties. They need consistent
 conventions, a predictable error envelope, pagination, and discoverability.
 
 ## Reference repos (techniques synthesized)

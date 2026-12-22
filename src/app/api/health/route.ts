@@ -1,5 +1,5 @@
 import { db } from "@/lib/db";
-import { getSettings } from "@/lib/settings";
+import { getSettings, AUTO_CHAIN } from "@/lib/settings";
 import { NextResponse } from "next/server";
 
 export const dynamic = "force-dynamic";
@@ -30,10 +30,7 @@ export async function GET() {
       .get() as { c: number };
 
     const s = getSettings();
-    const chain =
-      s.rewriteProvider === "auto"
-        ? ["kilo", "grexlabs", "ai-horde", "ollama", "openrouter", "huggingface", "custom", "builtin"]
-        : [s.rewriteProvider];
+    const chain = s.rewriteProvider === "auto" ? [...AUTO_CHAIN] : [s.rewriteProvider];
 
     out.db = { reachable: true, active_feeds: feeds.c, published_posts: posts.c };
     out.scheduling = {
@@ -46,7 +43,8 @@ export async function GET() {
     out.ms = Date.now() - t0;
     return NextResponse.json(out);
   } catch (e) {
-    out.error = (e as Error).message;
+    console.error("[health] readiness check failed:", (e as Error).message);
+    out.error = "unhealthy";
     out.ms = Date.now() - t0;
     return NextResponse.json(out, { status: 503 });
   }

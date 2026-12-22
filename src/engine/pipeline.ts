@@ -1,8 +1,8 @@
-import { db, now, type FeedRow, type PostRow } from "@/lib/db";
+import { db, instanceId, now, purgeRetentionData, type FeedRow, type PostRow } from "@/lib/db";
 import { getSettings, type Provider } from "@/lib/settings";
-import { sanitizeHtml, wordCount, readingTime, slugify, uniqueSlug } from "@/lib/utils";
+import { escapeHtml, sanitizeHtml, wordCount, readingTime, slugify, uniqueSlug } from "@/lib/utils";
 import { sha256 } from "@/lib/crypto";
-import { safeFetch } from "@/lib/ssrf";
+import { readResponseBufferCapped, safeFetch } from "@/lib/ssrf";
 import { detectNearDup } from "@/lib/dedupe-near";
 import { uploadMedia } from "@/lib/media";
 import { publishDbSnapshot, ensureDbReady } from "@/lib/db-sync";
@@ -39,7 +39,8 @@ async function localizeImages(
   ogImage: string | null,
   postTitle: string,
   feedName: string,
-  sourceUrl: string | null = null
+  sourceUrl: string | null = null,
+  sum = ""
 ): Promise<{ html: string; ogImage: string | null; media: { url: string; bytes: number; mime: string }[] }> {
   const s = getSettings();
   const media: { url: string; bytes: number; mime: string }[] = [];
@@ -76,10 +77,14 @@ async function localizeImages(
       if (!res.ok) return null;
       const mime = (res.headers.get("content-type") ?? "").split(";")[0].trim();
       if (!IMAGE_TYPES.has(mime)) return null;
-      const buf = Buffer.from(await res.arrayBuffer());
-      if (buf.byteLength > MAX_IMAGE_BYTES) return null;
-      const ext = mime === "image/png" ? "png" : mime === "image/webp" ? "webp" : "jpg";
-      const stored = await uploadMedia(buf.buffer as ArrayBuffer, mime, `${keyPrefix}/img-${++counter}.${ext}`);
+      const buf = await readResponseBufferCapped(res, MAX_IMAGE_BYTES).catch(() => null);
+      if (!buf || buf.byteLength === 0) return null;
+      // Content-addressed key: re-processing the same image overwrites the
+      // same object instead of minting img-1, img-2, ... forever (which
+      // also leaked storage on every retry of a failed post).
+      const ext = mime === "image/png" ? "png" : mime === "image/webp" ? "webp" : mime === "image/gif" ? "gif" : "jpg";
+      const digest = sha256(buf.toString("binary")).slice(0, 20);
+      const stored = await uploadMedia(new Uint8Array(buf).buffer as ArrayBuffer, mime, `${keyPrefix}/${digest}.${ext}`);
       media.push({ url: stored.url, bytes: stored.bytes, mime: stored.mime });
       return stored.url;
     } catch {
@@ -91,10 +96,9 @@ async function localizeImages(
   const matches = [...out.matchAll(/<img([^>]*)src=["']([^"']+)["']([^>]*)>/gi)];
   for (const m of matches) {
     const src = m[2];
-    const altMatch = m[1].match(/alt=["']([^"']*)["']/i);
     const newSrc = await rewriteSrc(src);
     if (newSrc) {
-      out = out.replace(m[0], `<img${m[1]}alt="${altMatch?.[1] ?? ""}" src="${newSrc}"${m[3]}>`);
+      out = out.replace(m[0], `<img${m[1]}src="${newSrc}"${m[3]}>`);
     }
   }
 
@@ -118,6 +122,10 @@ export async function processPost(postId: number): Promise<"ready" | "published"
     .prepare("SELECT p.*, f.name AS feed_name FROM posts p JOIN feeds f ON f.id = p.feed_id WHERE p.id = ?")
     .get(postId) as (PostRow & { feed_name: string }) | undefined;
   if (!post) throw new Error("Post not found");
+  if (post.status === "published") return "published";
+  // Mark in-flight so a crashed/duplicate invocation is visible in the UI
+  // and a later automatic retry can find it (see reapStuckRuns).
+  d.prepare("UPDATE posts SET status = 'processing', updated_at = ? WHERE id = ?").run(now(), postId);
 
   const feedRow = d.prepare("SELECT * FROM feeds WHERE id = ?").get(post.feed_id) as FeedRow | undefined;
   const feedName = post.feed_name ?? feedRow?.name ?? "Feed";
@@ -152,12 +160,25 @@ export async function processPost(postId: number): Promise<"ready" | "published"
       ogImage,
       spun.title,
       feedName,
-      post.source_url ?? null
+      post.source_url ?? null,
+      sha256(post.guid ?? String(postId)).slice(0, 12)
     );
+    // CRITICAL: source_url is attacker-controlled (feed publisher). It must
+    // be scheme-validated AND HTML-escaped before interpolation — previously
+    // a URL like https://x.example/"><svg onload=...> broke out of the href
+    // and injected markup that sanitizeHtml (applied to the article body
+    // upstream) never saw. The composed credit is sanitized as a final net.
+    const safeSourceUrl =
+      post.source_url && /^https?:\/\/[^\s"'<>\]]+$/i.test(post.source_url) ? post.source_url : null;
     const sourceCredit =
-      s.linkToSource && post.source_url
-        ? `<p class="source-credit">Source: <a href="${post.source_url}" rel="noopener" target="_blank">${post.source_url.replace(/^https?:\/\//, "")}</a></p>`
-        : "";
+      s.linkToSource && safeSourceUrl
+        ? sanitizeHtml(
+            `<p class="source-credit">Source: <a href="${escapeHtml(safeSourceUrl)}" rel="noopener" target="_blank">${escapeHtml(safeSourceUrl.replace(/^https?:\/\//, ""))}</a></p>`
+          )
+        : s.linkToSource && post.source_url
+          ? // Untrusted/malformed source URL: credit as inert escaped text, never as a link.
+            sanitizeHtml(`<p class="source-credit">Source: ${escapeHtml(post.source_url.replace(/^https?:\/\//, ""))}</p>`)
+          : "";
     const fullBody = localized.html + sourceCredit;
 
     let finalStatus: "ready" | "published" = "ready";
@@ -216,6 +237,31 @@ export async function runFeed(feedId: number): Promise<RunSummary | null> {
   const d = db();
   const feed = d.prepare("SELECT * FROM feeds WHERE id = ?").get(feedId) as FeedRow | undefined;
   if (!feed || !feed.active) return null;
+
+  reapStuckRuns();
+
+  // Per-feed lock (DB-backed, so it works across serverless instances):
+  // two overlapping invocations (cron + manual click) must not process the
+  // same feed twice and double-publish. Locks older than 20 minutes are
+  // considered abandoned and may be stolen.
+  const LOCK_STALE_MS = 20 * 60 * 1000;
+  const lockToken = instanceId();
+  const lockRow = d
+    .prepare(
+      `UPDATE feeds SET locked_at = ?, locked_by = ?
+       WHERE id = ? AND active = 1 AND (locked_at IS NULL OR locked_at < ?)
+       RETURNING id`
+    )
+    .get(now(), lockToken, feedId, now() - LOCK_STALE_MS) as { id: number } | undefined;
+  if (!lockRow) {
+    console.info(`[pipeline] feed ${feedId} is locked by another run — skipping`);
+    return null;
+  }
+  const releaseLock = () => {
+    try {
+      d.prepare("UPDATE feeds SET locked_at = NULL, locked_by = NULL WHERE id = ? AND locked_by = ?").run(feedId, lockToken);
+    } catch {}
+  };
 
   const run = d
     .prepare(`INSERT INTO runs (feed_id, status, started_at) VALUES (?, 'running', ?) RETURNING id`)
@@ -294,6 +340,8 @@ export async function runFeed(feedId: number): Promise<RunSummary | null> {
     d.prepare("UPDATE feeds SET last_run_at = ?, last_error = NULL WHERE id = ?").run(now(), feedId);
     d.prepare("UPDATE runs SET status = 'done', fetched = ?, published = ?, failed = ?, finished_at = ?, log = ? WHERE id = ?")
       .run(fetched, published, failed, now(), JSON.stringify(log), run.id);
+    releaseLock();
+    purgeRetentionData();
     await publishDbSnapshot().catch(() => {}); // serverless persistence (no-op on local FS)
     return { runId: Number(run.id), feedId, fetched, published, failed, processed, log };
   } catch (e) {
@@ -301,6 +349,7 @@ export async function runFeed(feedId: number): Promise<RunSummary | null> {
     d.prepare("UPDATE feeds SET last_run_at = ?, last_error = ? WHERE id = ?").run(now(), msg, feedId);
     d.prepare("UPDATE runs SET status = 'failed', finished_at = ?, log = ? WHERE id = ?")
       .run(now(), JSON.stringify([...log, `✗ ${msg}`]), run.id);
+    releaseLock();
     await publishDbSnapshot().catch(() => {}); // persist last_run_at so the next cron tick is due
     // Alert on run failure (best-effort, never blocks the pipeline).
     await sendAlert({
@@ -310,13 +359,44 @@ export async function runFeed(feedId: number): Promise<RunSummary | null> {
       feedId,
       feedName: feed.name,
     }).catch(() => {});
-    return { runId: Number(run.id), feedId, fetched, published: 0, failed, processed: 0, log: [...log, `✗ ${msg}`] };
+    return { runId: Number(run.id), feedId, fetched, published, failed, processed, log: [...log, `✗ ${msg}`] };
   }
+}
+
+/**
+ * Reap runs that died mid-flight (serverless timeout, OOM, deploy): mark
+ * runs stuck in 'running' for >20m as failed and clear stale feed locks.
+ * Without this, a single timeout left a feed's run row (and lock) stuck
+ * forever and the auto chain could never make progress again.
+ */
+export function reapStuckRuns(): number {
+  const d = db();
+  const cutoff = now() - 20 * 60 * 1000;
+  let reaped = 0;
+  try {
+    const stale = d
+      .prepare("SELECT id, log FROM runs WHERE status = 'running' AND started_at < ?")
+      .all(cutoff) as { id: number; log: string | null }[];
+    for (const r of stale) {
+      let logArr: string[] = [];
+      try {
+        const parsed: unknown = JSON.parse(r.log ?? "[]");
+        if (Array.isArray(parsed)) logArr = parsed.map(String);
+      } catch {}
+      logArr.push("✗ reaped: run abandoned (stuck >20m — likely a platform timeout)");
+      d.prepare("UPDATE runs SET status = 'failed', finished_at = ?, log = ? WHERE id = ?").run(now(), JSON.stringify(logArr), r.id);
+      reaped++;
+    }
+    d.prepare("UPDATE feeds SET locked_at = NULL, locked_by = NULL WHERE locked_at IS NOT NULL AND locked_at < ?").run(cutoff);
+    if (reaped > 0) console.warn(`[pipeline] reaped ${reaped} stuck run(s)`);
+  } catch {}
+  return reaped;
 }
 
 /** All due feeds right now; called by the scheduler and cron routes. */
 export async function runDueFeeds(): Promise<RunSummary[]> {
   await ensureDbReady();
+  reapStuckRuns();
   const d = db();
   const due = d
     .prepare(
@@ -349,8 +429,8 @@ export async function ingestOneOff(sourceUrl: string, category = "Manual"): Prom
     .get("Manual (one-off)", "manual://one-off") as { id: number } | undefined;
   if (!manualFeed) {
     const r = d
-      .prepare("INSERT INTO feeds (name, url, category, interval_minutes, active) VALUES ('Manual (one-off)', 'manual://one-off', 'Manual', 0, 0) RETURNING id")
-      .get() as { id: number };
+      .prepare("INSERT INTO feeds (name, url, category, interval_minutes, active, created_at) VALUES ('Manual (one-off)', 'manual://one-off', 'Manual', 0, 0, ?) RETURNING id")
+      .get(now()) as { id: number };
     manualFeed = { id: Number(r.id) };
   }
   const feedId = manualFeed.id;

@@ -1,6 +1,6 @@
 import { JSDOM } from "jsdom";
 import { Readability } from "@mozilla/readability";
-import { safeFetch } from "@/lib/ssrf";
+import { readResponseTextCapped, safeFetch } from "@/lib/ssrf";
 
 export interface ExtractedArticle {
   title: string | null;
@@ -29,15 +29,18 @@ export async function extractFullText(url: string, timeoutMs = 25_000): Promise<
         Accept: "text/html,application/xhtml+xml",
       },
       ssrf: {},
+      maxBytes: 5_100_000,
     });
     if (!res.ok) return null;
+    // Single capped read: res.text() can only be consumed once, so every
+    // check below runs against this buffer (the previous peek-then-read
+    // pattern threw on the second read and silently returned null).
+    const html = await readResponseTextCapped(res, 5_000_000);
     const ctype = res.headers.get("content-type") ?? "";
     if (!/text\/html|application\/xhtml/i.test(ctype) && !ctype.includes("html")) {
-      // Some sites omit content-type; still try when body looks like HTML.
-      const peek = (await res.text()).slice(0, 200).toLowerCase();
+      const peek = html.slice(0, 2000).toLowerCase();
       if (!peek.includes("<html") && !peek.includes("<!doctype")) return null;
     }
-    const html = await res.text();
     return parseArticle(html, url);
   } catch {
     return null;

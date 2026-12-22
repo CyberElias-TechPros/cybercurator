@@ -3,7 +3,7 @@ import { runDueFeeds } from "./pipeline";
 /**
  * In-process feed scheduler. CyberSyn ran on WordPress's pseudo-cron; here
  * we tick inside the server process (Vercel/Node self-host) and pull every
- * due feed. Vercel Cron (or any external cron) can instead POST /api/run.
+ * due feed. External schedulers (e.g. GitHub Actions) can instead POST /api/run.
  *
  * Timing (Skill 18): a self-correcting setTimeout loop — the next delay is
  * `interval - lastRunCost` so a slow tick can't compound drift, and due

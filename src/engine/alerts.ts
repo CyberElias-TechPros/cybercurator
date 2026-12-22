@@ -1,4 +1,5 @@
 import { getSettings } from "@/lib/settings";
+import { safeFetch } from "@/lib/ssrf";
 
 /**
  * Alerting: notify when a feed run fails or a post errors.
@@ -33,23 +34,42 @@ export async function sendAlert(ctx: AlertContext): Promise<void> {
   await Promise.allSettled(jobs);
 }
 
+function escapeTelegramHtml(value: string): string {
+  return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
 function formatMessage(ctx: AlertContext): string {
   const ts = new Date().toISOString();
-  return `[CyberCurator] ${ctx.title} (${ts})${ctx.detail ? `\n${ctx.detail}` : ""}`;
+  const title = escapeTelegramHtml(ctx.title);
+  const detail = ctx.detail ? `\n${escapeTelegramHtml(ctx.detail)}` : "";
+  return `[CyberCurator] ${title} (${ts})${detail}`;
+}
+
+/** Only http(s) webhook URLs may be used; anything else is ignored. */
+function validatedWebhookUrl(raw: string): string | null {
+  try {
+    const u = new URL(raw.trim());
+    return u.protocol === "http:" || u.protocol === "https:" ? u.toString() : null;
+  } catch {
+    return null;
+  }
 }
 
 async function sendTelegram(botToken: string, chatId: string, text: string) {
-  const url = `https://api.telegram.org/bot${botToken}/sendMessage`;
-  await fetch(url, {
+  const url = `https://api.telegram.org/bot${encodeURIComponent(botToken)}/sendMessage`;
+  await safeFetch(url, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ chat_id: chatId, text, parse_mode: "HTML" }),
     signal: AbortSignal.timeout(10_000),
+    maxBytes: 1_000_000,
   }).catch(() => {});
 }
 
-async function sendWebhook(url: string, text: string, ctx: AlertContext) {
-  await fetch(url, {
+async function sendWebhook(rawUrl: string, text: string, ctx: AlertContext) {
+  const url = validatedWebhookUrl(rawUrl);
+  if (!url) return;
+  await safeFetch(url, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -61,5 +81,6 @@ async function sendWebhook(url: string, text: string, ctx: AlertContext) {
       detail: ctx.detail,
     }),
     signal: AbortSignal.timeout(10_000),
+    maxBytes: 1_000_000,
   }).catch(() => {});
 }

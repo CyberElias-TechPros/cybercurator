@@ -9,7 +9,9 @@ export const dynamic = "force-dynamic";
  * and the llms.txt prompt-file for AI retrieval.
  */
 export async function GET(req: Request) {
-  const base = new URL(req.url).origin;
+  const base = process.env.NEXT_PUBLIC_SITE_URL?.trim()
+    ? process.env.NEXT_PUBLIC_SITE_URL.trim().replace(/\/$/, "")
+    : new URL(req.url).origin;
   const s = getSettings();
   // Admin is token-gated; keep crawlers out of it.
   const lines = [

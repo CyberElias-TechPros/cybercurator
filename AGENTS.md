@@ -1,6 +1,6 @@
 # AGENTS.md — onboarding for an AI coding agent
 
-CyberCurator is a Next.js 15 App Router curation engine + blog. An RSS feed is
+CyberCurator is a Next.js 16 App Router curation engine + blog. An RSS feed is
 pulled, full-text extracted, AI-rewritten (free keyless LLM chain, or local
 Ollama/custom), media localized to R2/local, and published to the blog.
 
@@ -31,7 +31,8 @@ Ollama/custom), media localized to R2/local, and published to the blog.
   GitHub Actions cron, self-host) and how state survives serverless.
 - `.github/workflows/scheduler.yml` — free GitHub Actions hourly cron
   pinging `/api/run` (Bearer `ADMIN_TOKEN` accepted).
-- `vercel.json` — Vercel Cron entry (`/api/run` every 15 min).
+- `vercel.json` — function `maxDuration`s only (no crons — scheduling
+  is external/self-hosted, see invariant 7).
 - `docs/skills/` — **24 expert-skill playbooks** (SRE, security, data, API,
   a11y, perf, testing, CI/CD, observability, cost, RSS, extraction, LLM,
   curation, media, SEO/AEO, scheduling, secrets, compliance, docs, release,
@@ -56,8 +57,11 @@ Ollama/custom), media localized to R2/local, and published to the blog.
    throw into the pipeline or turn a successful write into a 500; failures
    are logged and swallowed (`sync()` helper).
 7. **Scheduler is pluggable & idempotent.** In-process loop only when
-   `SCHEDULER_MODE=in-process`; external crons (Vercel Cron, GitHub Actions)
-   hit `/api/run` which runs only *due* feeds — safe to overlap.
+   `SCHEDULER_MODE=in-process`; external schedulers hit `/api/run`
+   (GitHub Actions hourly with Bearer `ADMIN_TOKEN` is the default).
+   Only
+   *due* feeds run — safe to overlap (per-feed DB locks +
+   `reapStuckRuns` guard against double-runs and abandoned runs).
 
 ## Conventions
 

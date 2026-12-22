@@ -9,6 +9,8 @@
   --text-dim: #8a8aa0;
   --accent: #7c6cff;
   --accent-2: #c084fc;
+  --font-inter: "Inter Variable", "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-grotesk: "Space Grotesk Variable", "Space Grotesk", ui-sans-serif, system-ui, sans-serif;
 }
 
 html {
@@ -18,7 +20,7 @@ html {
 body {
   background: var(--bg);
   color: var(--text);
-  font-family: "Inter", ui-sans-serif, system-ui, sans-serif;
+  font-family: var(--font-inter);
   -webkit-font-smoothing: antialiased;
 }
 

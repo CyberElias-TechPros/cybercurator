@@ -1,4 +1,5 @@
 import { getSettings, type Provider, AUTO_CHAIN } from "@/lib/settings";
+import { safeFetch } from "@/lib/ssrf";
 
 export interface ProviderStatus {
   provider: Provider;
@@ -29,14 +30,21 @@ function label(p: Provider): string {
 async function pingOpenAICompatible(base: string, timeoutMs = 8000): Promise<{ ok: boolean; ms: number; detail: string }> {
   const t0 = Date.now();
   try {
-    const res = await fetch(`${base.replace(/\/$/, "")}/models`, {
+    // Base URLs are settings (admin-controlled) but may point anywhere;
+    // go through the SSRF guard like every other outbound call. Loopback
+    // stays allowed: a local Ollama/custom gateway is a legitimate target.
+    const res = await safeFetch(`${base.replace(/\/$/, "")}/models`, {
       signal: AbortSignal.timeout(timeoutMs),
+      ssrf: { allowLoopback: true },
+      maxBytes: 1_000_000,
     });
     const ms = Date.now() - t0;
     if (res.ok) return { ok: true, ms, detail: "online" };
     return { ok: false, ms, detail: `HTTP ${res.status}` };
   } catch (e) {
-    return { ok: false, ms: Date.now() - t0, detail: (e as Error).message.slice(0, 80) };
+    console.warn(`[probe] ${base} unreachable: ${(e as Error).message.slice(0, 200)}`);
+    // Don't forward raw upstream/DNS error text (can embed URLs/keys) to the UI.
+    return { ok: false, ms: Date.now() - t0, detail: "unreachable" };
   }
 }
 

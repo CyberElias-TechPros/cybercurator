@@ -1,5 +1,5 @@
 import RssParser from "rss-parser";
-import { assertSafeUrl } from "@/lib/ssrf";
+import { readResponseTextCapped, safeFetch } from "@/lib/ssrf";
 
 export interface FeedItem {
   guid: string;
@@ -20,17 +20,18 @@ type RssFeed = RssParser.Output<Record<string, unknown>>;
 
 const parser = new RssParser({
   timeout: 30_000,
-  headers: { "User-Agent": "CyberCurator/1.0 (+blog curation engine)" },
+  maxRedirects: 5,
+  requestOptions: {
+    headers: { "User-Agent": "CyberCurator/1.0 (+blog curation engine)" },
+  },
 });
+
 function pickItemContent(item: RssItem): string {
-  // rss-parser exposes content + contentSnippet on Item; the raw
-  // content:encoded is stashed on the item object when available.
   const encoded = item["content:encoded"];
   if (typeof encoded === "string" && encoded.trim()) return encoded;
   const content = item.content;
   if (typeof content === "string" && content.trim()) return content;
-  const snippet = item.contentSnippet ?? item.summary ?? "";
-  return snippet;
+  return item.contentSnippet ?? item.summary ?? "";
 }
 
 function pickImageUrl(item: RssItem): string | null {
@@ -51,25 +52,36 @@ function pickImageUrl(item: RssItem): string | null {
 }
 
 /**
- * Fetch a feed, with CyberSyn's resilience: retry, then fall back to a
- * Googlebot-like user agent when the default one is rejected.
+ * Fetch a feed through the SSRF-guarded client (validated DNS, pinned IP,
+ * size cap, manual redirect re-validation) and parse the XML ourselves.
+ * rss-parser's parseURL would bypass the guard: its own HTTP client follows
+ * redirects to unvalidated hosts, and the previous call
+ * `parseURL(url, undefined, 5)` actually requested 0 redirects, so any feed
+ * that redirects even once failed permanently. parseString with a guarded
+ * fetch fixes both, and lets us really retry with a browser-like UA when a
+ * publisher blocks the default one.
  */
 export async function fetchFeed(url: string): Promise<{ feed: RssFeed; items: FeedItem[] }> {
-  const attempts = [
-    { headers: { "User-Agent": "CyberCurator/1.0 (+blog curation engine)" } },
-    { headers: { "User-Agent": "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)" } },
+  const userAgents = [
+    "CyberCurator/1.0 (+blog curation engine)",
+    "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)",
   ];
 
   let lastError: unknown = null;
-  // SSRF pre-flight: the feed URL itself must be public.
-  try {
-    await assertSafeUrl(url, { allowLoopback: true });
-  } catch (e) {
-    throw e;
-  }
-  for (const attempt of attempts) {
+  for (const ua of userAgents) {
     try {
-      const feed = await parser.parseURL(url, undefined, 5) as RssFeed;
+      const res = await safeFetch(url, {
+        signal: AbortSignal.timeout(30_000),
+        headers: { "User-Agent": ua, Accept: "application=rss+xml, application/atom+xml, application/xml, text/xml, */*" },
+        // Feed URLs are admin-supplied, so loopback feeds are an explicit
+        // operator choice (local dev / LAN feeds): ALLOW_LOOPBACK_FEEDS=1.
+        // Redirect hops are re-validated with the same policy.
+        ssrf: { allowLoopback: process.env.ALLOW_LOOPBACK_FEEDS === "1" },
+        maxBytes: 5_000_000,
+      });
+      if (!res.ok) throw new Error(`Feed fetch failed: HTTP ${res.status}`);
+      const xml = await readResponseTextCapped(res, 5_000_000);
+      const feed = (await parser.parseString(xml)) as RssFeed;
       const items: FeedItem[] = [];
 
       for (const raw of (feed.items ?? []).slice(0, 100)) {
@@ -86,7 +98,7 @@ export async function fetchFeed(url: string): Promise<{ feed: RssFeed; items: Fe
           `${title}|${item.isoDate ?? ""}`;
 
         items.push({
-          guid: String(guidRaw).trim() || String(item.guid ?? link ?? title),
+          guid: String(guidRaw).trim() || String(link ?? title),
           title,
           contentHtml,
           excerpt: textOnly.slice(0, 300),
@@ -103,7 +115,7 @@ export async function fetchFeed(url: string): Promise<{ feed: RssFeed; items: Fe
       return { feed, items };
     } catch (e) {
       lastError = e;
-      // try the next attempt
+      // try the next user agent
     }
   }
   throw lastError instanceof Error ? lastError : new Error(String(lastError));

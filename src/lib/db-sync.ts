@@ -1,7 +1,9 @@
 import fs from "node:fs";
 import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { createHash, createHmac } from "node:crypto";
 import { db, DATA_DIR } from "./db";
+import { safeFetch } from "./ssrf";
 
 /**
  * DB persistence for ephemeral (serverless) filesystems.
@@ -25,8 +27,57 @@ import { db, DATA_DIR } from "./db";
  *                      (auto: on when deployed to Vercel with R2 creds set)
  */
 
-const SNAPSHOT_KEY = "db/cybercurator-latest.db";
-const SNAPSHOT_META_KEY = "db/cybercurator-latest.meta.json";
+// The snapshot lives alongside media in the same bucket by default, but a
+// PUBLIC bucket would expose the full DB (incl. the Telegram token in
+// settings). Operators should point DB_SNAPSHOT_KEY at a private prefix
+// (or a different bucket) — the app only needs the key to differ.
+const SNAPSHOT_KEY = process.env.DB_SNAPSHOT_KEY?.trim() || "db/cybercurator-latest.db";
+const SNAPSHOT_META_KEY = SNAPSHOT_KEY.replace(/\.db$/, "") + ".meta.json";
+
+/** sha256 of the remote snapshot this process last restored or published. */
+let knownRemoteSha: string | null = null;
+
+const MERGE_TABLES = ["feeds", "posts", "settings", "runs", "provider_stats", "schema_migrations"] as const;
+
+async function fetchSnapshotMeta(): Promise<{ sha256: string; bytes: number; at: number } | null> {
+  const raw = await r2Get(SNAPSHOT_META_KEY);
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw.toString("utf8")) as { sha256?: string; bytes?: number; at?: number };
+    if (parsed && typeof parsed.sha256 === "string") {
+      return { sha256: parsed.sha256, bytes: Number(parsed.bytes ?? 0), at: Number(parsed.at ?? 0) };
+    }
+  } catch {}
+  return null;
+}
+
+/**
+ * Merge a downloaded snapshot INTO the local DB (INSERT OR IGNORE per row,
+ * local rows win on conflict). Used when a local file already exists —
+ * the old behaviour silently kept the local file and discarded everything
+ * the remote snapshot had that this instance never saw (or vice versa).
+ */
+function mergeSnapshotIntoLocal(snapshotFile: string, localFile: string): void {
+  const snap = new DatabaseSync(snapshotFile, { readOnly: true });
+  try {
+    const local = db();
+    local.exec(`ATTACH DATABASE '${snapshotFile.replace(/'/g, "''")}' AS snap`);
+    try {
+      for (const table of MERGE_TABLES) {
+        try {
+          local.exec(`INSERT OR IGNORE INTO main.${table} SELECT * FROM snap.${table}`);
+        } catch (e) {
+          console.warn(`[db-sync] merge of table ${table} skipped: ${(e as Error).message}`);
+        }
+      }
+    } finally {
+      local.exec("DETACH DATABASE snap");
+    }
+  } finally {
+    snap.close();
+  }
+  void localFile;
+}
 
 export function dbSyncEnabled(): boolean {
   const flag = process.env.DB_SYNC;
@@ -56,16 +107,41 @@ export function ensureDbReady(): Promise<void> {
   _restore = (async () => {
     if (!dbSyncEnabled()) return;
     const file = localDbFile();
-    if (fs.existsSync(file)) return; // persistent volume / first local boot
+    const localExists = fs.existsSync(file) && fs.statSync(file).size > 0;
     try {
       const bytes = await r2Get(SNAPSHOT_KEY);
       if (!bytes) {
-        console.warn("[db-sync] no R2 snapshot yet — starting a fresh database");
+        if (!localExists) console.warn("[db-sync] no R2 snapshot yet — starting a fresh database");
         return;
       }
+      // Verify integrity against the sidecar BEFORE trusting the bytes.
+      // The meta file was previously written but never checked, so a
+      // truncated/corrupted upload would silently become the database.
+      const meta = await fetchSnapshotMeta().catch(() => null);
+      const digest = createHash("sha256").update(bytes).digest("hex");
+      if (meta && meta.sha256 !== digest) {
+        console.error(
+          `[db-sync] snapshot integrity check FAILED (meta ${meta.sha256.slice(0, 12)}… vs actual ${digest.slice(0, 12)}…) — refusing to restore`
+        );
+        return;
+      }
+      knownRemoteSha = digest;
       fs.mkdirSync(path.dirname(file), { recursive: true });
-      fs.writeFileSync(file, bytes);
-      console.log(`[db-sync] restored DB snapshot from R2 (${bytes.length} bytes)`);
+      if (!localExists) {
+        fs.writeFileSync(file, bytes);
+        console.log(`[db-sync] restored DB snapshot from R2 (${bytes.length} bytes)`);
+      } else {
+        // Local file exists (warm instance / prior boot): merge rather than
+        // overwrite or discard, so rows written by other instances survive.
+        const tmpSnap = file.replace(/\.db$/, "-restore.db");
+        fs.writeFileSync(tmpSnap, bytes);
+        try {
+          mergeSnapshotIntoLocal(tmpSnap, file);
+          console.log(`[db-sync] merged R2 snapshot into local DB (${bytes.length} bytes)`);
+        } finally {
+          try { fs.unlinkSync(tmpSnap); } catch { /* ignore */ }
+        }
+      }
     } catch (e) {
       // Restore failure must not crash boot: a blank local DB is still usable,
       // and the next publish will overwrite the stale snapshot.
@@ -90,9 +166,19 @@ export async function publishDbSnapshot(): Promise<boolean> {
     db().exec(`VACUUM INTO '${tmp.replace(/'/g, "''")}'`);
     const bytes = fs.readFileSync(tmp);
     try {
-      const meta = JSON.stringify({ sha256: createHash("sha256").update(bytes).digest("hex"), bytes: bytes.length, at: Date.now() });
+      // Lost-update guard: if the remote snapshot changed since this
+      // process last restored/published (another instance won the race),
+      // do NOT overwrite it with our older state. The next boot merges.
+      const remote = await fetchSnapshotMeta().catch(() => null);
+      if (remote && knownRemoteSha && remote.sha256 !== knownRemoteSha) {
+        console.warn("[db-sync] remote snapshot changed externally — skipping overwrite to avoid data loss");
+        return false;
+      }
+      const digest = createHash("sha256").update(bytes).digest("hex");
+      const meta = JSON.stringify({ sha256: digest, bytes: bytes.length, at: Date.now() });
       await r2Put(SNAPSHOT_META_KEY, Buffer.from(meta), "application/json");
       await r2Put(SNAPSHOT_KEY, bytes, "application/octet-stream");
+      knownRemoteSha = digest;
       console.log(`[db-sync] published DB snapshot to R2 (${bytes.length} bytes)`);
       return true;
     } finally {
@@ -157,12 +243,25 @@ async function r2Get(key: string): Promise<Buffer | null> {
   const date = new Date();
   const auth = sign("GET", host, reqPath, date, EMPTY_SHA256);
   const amzDate = date.toISOString().replace(/[:-]|\.\d{3}/g, "");
-  const res = await fetch(`${endpoint}${reqPath}`, {
+  const res = await safeFetch(`${endpoint}${reqPath}`, {
     headers: { "x-amz-date": amzDate, "x-amz-content-sha256": EMPTY_SHA256, Authorization: auth },
+    // The R2 endpoint is operator configuration; allowHosts skips the
+    // public-IP check for it while safeFetch still pins/validates redirects.
+    ssrf: { allowHosts: [new URL(endpoint).hostname] },
+    maxBytes: 200_000_000,
   });
   if (res.status === 404) return null;
   if (!res.ok) throw new Error(`R2 GET failed: ${res.status}`);
-  return Buffer.from(await res.arrayBuffer());
+  const chunks: Buffer[] = [];
+  if (res.body) {
+    const reader = res.body.getReader();
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      chunks.push(Buffer.from(value));
+    }
+  }
+  return Buffer.concat(chunks);
 }
 
 async function r2Put(key: string, body: Buffer, contentType: string): Promise<void> {
@@ -175,7 +274,7 @@ async function r2Put(key: string, body: Buffer, contentType: string): Promise<vo
   const amzDate = date.toISOString().replace(/[:-]|\.\d{3}/g, "");
   // A plain copy over a fresh ArrayBuffer so fetch's BodyInit typing accepts it.
   const payload = (body.buffer as ArrayBuffer).slice(body.byteOffset, body.byteOffset + body.byteLength);
-  const res = await fetch(`${endpoint}${reqPath}`, {
+  const res = await safeFetch(`${endpoint}${reqPath}`, {
     method: "PUT",
     body: payload,
     headers: {
@@ -184,6 +283,8 @@ async function r2Put(key: string, body: Buffer, contentType: string): Promise<vo
       "x-amz-content-sha256": payloadHash,
       Authorization: auth,
     },
+    ssrf: { allowHosts: [new URL(endpoint).hostname] },
+    maxBytes: 10_000_000,
   });
   if (!res.ok) throw new Error(`R2 PUT failed: ${res.status}`);
 }

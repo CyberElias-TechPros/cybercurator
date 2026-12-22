@@ -1,3 +1,4 @@
+import { parseStoredBool } from "./utils";
 import { db, now } from "./db";
 
 // Settings are stored in the DB (admin-editable) with env-var fallbacks,
@@ -26,6 +27,12 @@ export const AUTO_CHAIN: Provider[] = [
   "custom",
   "builtin",
 ];
+
+export const PROVIDERS: Provider[] = [
+  "auto", "kilo", "grexlabs", "ai-horde", "ollama", "openrouter", "huggingface", "custom", "builtin",
+];
+export const REWRITE_STYLES: Settings["rewriteStyle"][] = ["editorial", "casual", "news-brief"];
+export const MEDIA_STORAGE_OPTIONS: Settings["mediaStorage"][] = ["local", "r2"];
 
 export interface Settings {
   rewriteProvider: Provider;
@@ -86,56 +93,44 @@ const DEFAULTS: Record<string, string> = {
   webhookUrl: "",
 };
 
+const ENV_KEYS: Record<string, string> = {
+  rewriteProvider: "REWRITE_PROVIDER",
+  kiloBaseUrl: "KILO_BASE_URL",
+  kiloModel: "KILO_MODEL",
+  grexBaseUrl: "GREX_BASE_URL",
+  grexModel: "GREX_MODEL",
+  hordeUrl: "AIHORDE_URL",
+  ollamaBaseUrl: "OLLAMA_BASE_URL",
+  ollamaModel: "OLLAMA_MODEL",
+  openrouterModel: "OPENROUTER_MODEL",
+  hfModel: "HF_MODEL",
+  customBaseUrl: "CUSTOM_LLM_BASE_URL",
+  customModel: "CUSTOM_LLM_MODEL",
+  rewriteStyle: "REWRITE_STYLE",
+  linkToSource: "LINK_TO_SOURCE",
+  canonicalToSource: "CANONICAL_TO_SOURCE",
+  fullTextMinWords: "FULLTEXT_MIN_WORDS",
+  mediaStorage: "MEDIA_STORAGE",
+  autoPublish: "AUTO_PUBLISH",
+  spinMinWords: "SPIN_MIN_WORDS",
+  telegramBotToken: "TELEGRAM_BOT_TOKEN",
+  telegramChatId: "TELEGRAM_CHAT_ID",
+  webhookUrl: "ALERT_WEBHOOK_URL",
+};
+
 function envFor(key: string): string | undefined {
-  const e = process.env;
-  switch (key) {
-    case "rewriteProvider":
-      return e.REWRITE_PROVIDER;
-    case "kiloBaseUrl":
-      return e.KILO_BASE_URL;
-    case "kiloModel":
-      return e.KILO_MODEL;
-    case "grexBaseUrl":
-      return e.GREX_BASE_URL;
-    case "grexModel":
-      return e.GREX_MODEL;
-    case "hordeUrl":
-      return e.AIHORDE_URL;
-    case "ollamaBaseUrl":
-      return e.OLLAMA_BASE_URL;
-    case "ollamaModel":
-      return e.OLLAMA_MODEL;
-    case "openrouterModel":
-      return e.OPENROUTER_MODEL;
-    case "hfModel":
-      return e.HF_MODEL;
-    case "customBaseUrl":
-      return e.CUSTOM_LLM_BASE_URL;
-    case "customModel":
-      return e.CUSTOM_LLM_MODEL;
-    case "rewriteStyle":
-      return e.REWRITE_STYLE;
-    case "linkToSource":
-      return e.LINK_TO_SOURCE;
-    case "canonicalToSource":
-      return e.CANONICAL_TO_SOURCE;
-    case "fullTextMinWords":
-      return e.FULLTEXT_MIN_WORDS;
-    case "mediaStorage":
-      return e.MEDIA_STORAGE;
-    case "autoPublish":
-      return e.AUTO_PUBLISH;
-    case "spinMinWords":
-      return e.SPIN_MIN_WORDS;
-    case "telegramBotToken":
-      return e.TELEGRAM_BOT_TOKEN;
-    case "telegramChatId":
-      return e.TELEGRAM_CHAT_ID;
-    case "webhookUrl":
-      return e.ALERT_WEBHOOK_URL;
-  }
-  return undefined;
+  const name = ENV_KEYS[key];
+  if (!name) return undefined;
+  const value = process.env[name];
+  // Deployment platforms often inject empty-string variables; treat them as
+  // unset rather than letting "" clobber defaults or stored values.
+  return value && value.trim() ? value.trim() : undefined;
 }
+
+const BOOL_KEYS = new Set(["linkToSource", "canonicalToSource", "autoPublish"]);
+const NUMERIC_KEYS = new Set(["fullTextMinWords", "spinMinWords"]);
+
+export { parseStoredBool } from "./utils";
 
 export function getSettings(): Settings {
   const d = db();
@@ -147,11 +142,20 @@ export function getSettings(): Settings {
 
   const raw: Record<string, string> = {};
   for (const key of Object.keys(DEFAULTS)) {
-    raw[key] = stored[key] ?? envFor(key) ?? DEFAULTS[key];
+    let value = stored[key] ?? envFor(key) ?? DEFAULTS[key];
+    if (value === "" && (BOOL_KEYS.has(key) || NUMERIC_KEYS.has(key))) value = DEFAULTS[key];
+    raw[key] = value;
   }
 
+  const rewriteProvider = PROVIDERS.includes(raw.rewriteProvider as Provider)
+    ? (raw.rewriteProvider as Provider)
+    : "auto";
+  const rewriteStyle = REWRITE_STYLES.includes(raw.rewriteStyle as Settings["rewriteStyle"])
+    ? (raw.rewriteStyle as Settings["rewriteStyle"])
+    : "editorial";
+
   return {
-    rewriteProvider: (raw.rewriteProvider as Provider) || "auto",
+    rewriteProvider,
     kiloBaseUrl: raw.kiloBaseUrl,
     kiloModel: raw.kiloModel,
     grexBaseUrl: raw.grexBaseUrl,
@@ -163,12 +167,12 @@ export function getSettings(): Settings {
     hfModel: raw.hfModel,
     customBaseUrl: raw.customBaseUrl,
     customModel: raw.customModel,
-    rewriteStyle: (raw.rewriteStyle as Settings["rewriteStyle"]) || "editorial",
-    linkToSource: raw.linkToSource !== "0",
-    canonicalToSource: raw.canonicalToSource !== "0",
+    rewriteStyle,
+    linkToSource: parseStoredBool(raw.linkToSource, true),
+    canonicalToSource: parseStoredBool(raw.canonicalToSource, true),
     fullTextMinWords: Math.max(0, parseInt(raw.fullTextMinWords, 10) || 0),
     mediaStorage: raw.mediaStorage === "r2" ? "r2" : "local",
-    autoPublish: raw.autoPublish === "1",
+    autoPublish: parseStoredBool(raw.autoPublish, false),
     spinMinWords: Math.max(0, parseInt(raw.spinMinWords, 10) || 0),
     telegramBotToken: raw.telegramBotToken,
     telegramChatId: raw.telegramChatId,
@@ -187,7 +191,7 @@ export function saveSetting(key: string, value: string) {
 }
 
 export function setSetting(key: string, value: string | number | boolean) {
-  saveSetting(key, String(value));
+  saveSetting(key, typeof value === "boolean" ? (value ? "1" : "0") : String(value));
 }
 
 export function resetSettings() {

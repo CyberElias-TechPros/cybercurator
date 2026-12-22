@@ -16,6 +16,3 @@ export async function register() {
   }
 }
 
-export function registerEdge() {
-  // nothing to do in the edge runtime
-}

@@ -1,7 +1,8 @@
 import { getSettings, type Provider, AUTO_CHAIN } from "@/lib/settings";
 import { wordCount, sanitizeHtml } from "@/lib/utils";
 import { recordProviderStat } from "@/lib/db";
-import { safeFetch } from "@/lib/ssrf";
+import { readResponseTextCapped, safeFetch } from "@/lib/ssrf";
+import { sha256 } from "@/lib/crypto";
 import { builtinSpin } from "./synonymizer";
 
 export interface RewriteResult {
@@ -34,13 +35,12 @@ export interface RewriteOpts {
 const BREAKER = new Map<string, { failures: number; openUntil: number }>();
 const CACHE_MAX = 500;
 const CACHE = new Map<string, { key: string; title: string; html: string; provider: string; model: string }>();
-const cacheKey = (title: string, html: string, style: string) => {
-  // sha1 is enough for an in-process cache key; no security boundary here.
-  let h = 0;
-  const s = `${style}\u0000${title}\u0000${html.slice(0, 2000)}`;
-  for (let i = 0; i < s.length; i++) h = (Math.imul(h, 31) + s.charCodeAt(i)) | 0;
-  return String(h);
-};
+const cacheKey = (title: string, html: string, style: string) =>
+  // Full-content SHA-256. The previous 32-bit hash over only the first 2000
+  // chars collided easily (birthday bound ~65k entries) and ignored every
+  // character after position 2000, so distinct articles could be served
+  // another article's cached rewrite.
+  sha256(`${style}\u0000${title}\u0000${html.length}\u0000${html}`);
 
 function breakerOpen(provider: string): boolean {
   const b = BREAKER.get(provider);
@@ -157,12 +157,13 @@ async function chatOpenAICompatible(
     // A local/self-hosted gateway (Ollama, OmniRoute, a tunnel) is allowed
     // to be loopback; public gateways are not.
     ssrf: { allowLoopback: opts.allowLoopback ?? (name === "Ollama" || name === "Custom") },
+    maxBytes: 5_000_000,
   });
   if (!res.ok) {
     const text = await res.text().catch(() => "");
     throw new Error(`${name} HTTP ${res.status}: ${text.slice(0, 160)}`);
   }
-  const json = await res.json();
+  const json = JSON.parse(await readResponseTextCapped(res, 5_000_000)) as unknown;
   return parseChatResponse(json);
 }
 
@@ -173,8 +174,9 @@ async function chatKilo(base: string, model: string, system: string, user: strin
 }
 
 async function chatGrex(base: string, model: string, system: string, user: string): Promise<ChatOut> {
-  // GrexLabs keyless routes can be slow (shared anonymous capacity)
-  return chatOpenAICompatible("GrexLabs", base, model, system, user, { timeoutMs: 240_000 });
+  // GrexLabs keyless routes can be slow (shared anonymous capacity) —
+  // capped at 120s so one provider can't eat the whole platform budget.
+  return chatOpenAICompatible("GrexLabs", base, model, system, user, { timeoutMs: 120_000 });
 }
 
 /** AI Horde: anonymous key, async polling. Slow but fully free. */
@@ -182,7 +184,7 @@ async function chatHorde(base: string, system: string, user: string): Promise<Ch
   const apiKey = "0000000000"; // anonymous
   const prompt = `${system}\n\n${user}`;
 
-  const submit = await fetch(`${base}/api/v2/generate/text/async`, {
+  const submit = await safeFetch(`${base}/api/v2/generate/text/async`, {
     method: "POST",
     headers: { "Content-Type": "application/json", apikey: apiKey },
     body: JSON.stringify({
@@ -192,18 +194,27 @@ async function chatHorde(base: string, system: string, user: string): Promise<Ch
       nsfw: false,
     }),
     signal: AbortSignal.timeout(30_000),
+    maxBytes: 1_000_000,
   });
   if (!submit.ok) throw new Error(`AI Horde submit HTTP ${submit.status}`);
-  const sub = (await submit.json()) as { id?: string };
+  const sub = JSON.parse(await readResponseTextCapped(submit, 1_000_000)) as { id?: string };
   if (!sub.id) throw new Error("AI Horde: no job id");
 
-  // poll for up to ~5 minutes
-  for (let i = 0; i < 60; i++) {
+  // Poll for up to ~2 minutes (24 × 5s). AI Horde anonymous jobs routinely
+  // take longer than any serverless function allows; two minutes is the
+  // practical ceiling and the chain falls through to faster providers
+  // instead of burning the whole request budget here.
+  for (let i = 0; i < 24; i++) {
     await new Promise((r) => setTimeout(r, 5_000));
-    const chk = await fetch(`${base}/api/v2/generate/check/${sub.id}`, {
+    const chk = await safeFetch(`${base}/api/v2/generate/check/${sub.id}`, {
       signal: AbortSignal.timeout(20_000),
+      maxBytes: 1_000_000,
     });
-    const cj = (await chk.json()) as { done?: boolean; responses?: { text?: string }[]; status?: string };
+    const cj = JSON.parse(await readResponseTextCapped(chk, 1_000_000)) as {
+      done?: boolean;
+      responses?: { text?: string }[];
+      status?: string;
+    };
     if (cj.done && cj.responses?.[0]?.text) {
       const text = cj.responses[0].text;
       // horde may wrap in its own markdown; strip a leading "model name:" line
@@ -220,7 +231,7 @@ async function chatHorde(base: string, system: string, user: string): Promise<Ch
 // ── Local / key-based providers ──────────────────────────────────────────
 
 async function chatOllama(base: string, model: string, system: string, user: string): Promise<ChatOut> {
-  return chatOpenAICompatible("Ollama", base, model, system, user, { timeoutMs: 300_000 });
+  return chatOpenAICompatible("Ollama", base, model, system, user, { timeoutMs: 180_000 });
 }
 
 async function chatOpenRouter(key: string, model: string, system: string, user: string): Promise<ChatOut> {
@@ -249,17 +260,18 @@ async function chatCustom(base: string, model: string, system: string, user: str
 
 async function chatHuggingFace(token: string, model: string, system: string, user: string): Promise<ChatOut> {
   if (!token) throw new Error("HF_API_TOKEN not set");
-  const res = await fetch(`https://api-inference.huggingface.co/models/${encodeURIComponent(model)}`, {
+  const res = await safeFetch(`https://api-inference.huggingface.co/models/${encodeURIComponent(model)}`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
     body: JSON.stringify({
       inputs: [[{ role: "system", content: system }, { role: "user", content: user }]],
       parameters: { temperature: 0.4, max_new_tokens: 4096, do_sample: true },
     }),
-    signal: AbortSignal.timeout(180_000),
+    signal: AbortSignal.timeout(120_000),
+    maxBytes: 5_000_000,
   });
   if (!res.ok) throw new Error(`HuggingFace HTTP ${res.status}`);
-  const json = (await res.json()) as { [k: string]: { [k: string]: string }[] };
+  const json = JSON.parse(await readResponseTextCapped(res, 5_000_000)) as { [k: string]: { [k: string]: string }[] };
   const text = String(Object.values(json)[0]?.[0] ?? "");
   return parseChatReply(text);
 }
@@ -357,6 +369,7 @@ export async function rewrite(
       attempts.push(`${p}: cooling down`);
       continue; // skip a provider currently in its breaker-open window
     }
+    const providerStartedAt = Date.now();
     try {
       let out: ChatOut;
       switch (p) {
@@ -398,7 +411,7 @@ export async function rewrite(
         custom: s.customModel || "custom",
       };
       const model = modelName[p] ?? p;
-      recordProviderStat(p, model, "ok");
+      recordProviderStat(p, model, "ok", Date.now() - providerStartedAt);
       const result: RewriteResult = {
         title: out.title || title,
         contentHtml: sanitizeHtml(out.html),
@@ -418,19 +431,22 @@ export async function rewrite(
       const errMsg = (e as Error).message.slice(0, 120);
       attempts.push(`${p}: ${errMsg}`);
       console.warn(`[rewrite] ${p} failed → ${attempts[attempts.length - 1]}`);
-      recordProviderStat(p, null, "error", null, errMsg);
+      recordProviderStat(p, null, "error", Date.now() - providerStartedAt, errMsg);
       breakerFail(p);
       continue;
     }
   }
 
   // Everything failed — always land on the builtin synonymizer so the post
-  // is never blocked on AI.
+  // is never blocked on AI. NOTE: `provider` is shown publicly on the post
+  // page, so upstream error text goes to the server log only, never into
+  // the stored/public string.
+  console.warn(`[rewrite] all LLM providers failed (${attempts.join("; ")}) → builtin fallback`);
   const spun = builtinSpin({ title, contentHtml, guid: title + sourceUrl });
   return {
     title: spun.title,
     contentHtml: sanitizeHtml(spun.contentHtml),
-    provider: "builtin (fallback; " + attempts.join("; ") + ")",
+    provider: "builtin (fallback)",
     model: "synonymizer",
     spun: true,
   };

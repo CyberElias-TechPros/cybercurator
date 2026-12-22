@@ -3,6 +3,7 @@ import { runFeed } from "../../../../../engine/pipeline";
 import { isAuthed, err } from "@/lib/api-helpers";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 300;
 
 // POST /api/feeds/[id]/run — run this feed through the pipeline now
 export async function POST(req: Request, ctx: { params: Promise<{ id: string }> }) {
@@ -12,6 +13,6 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   if (!Number.isFinite(feedId)) return err(400, "Bad feed id");
 
   const summary = await runFeed(feedId);
-  if (!summary) return err(404, "Feed not found or inactive");
+  if (!summary) return err(404, "Feed not found, inactive, or already running");
   return NextResponse.json(summary);
 }

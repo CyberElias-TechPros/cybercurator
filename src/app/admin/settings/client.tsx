@@ -19,12 +19,7 @@ export function SettingsClient({ initial }: { initial: Settings }) {
     const res = await fetch("/api/settings", {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        ...s,
-        linkToSource: s.linkToSource ? "1" : "0",
-        canonicalToSource: s.canonicalToSource ? "1" : "0",
-        autoPublish: s.autoPublish ? "1" : "0",
-      }),
+      body: JSON.stringify({ ...s }),
     });
     setPending(false);
     if (!res.ok) {
@@ -224,7 +219,14 @@ export function SettingsClient({ initial }: { initial: Settings }) {
           <div className="space-y-3">
             <div>
               <label className={label}>Telegram bot token (optional)</label>
-              <input className={field} value={s.telegramBotToken} onChange={(e) => patch("telegramBotToken", e.target.value)} />
+              <input
+                className={field}
+                type="password"
+                autoComplete="off"
+                placeholder={s.telegramBotToken ? "•••••••• (stored — type to replace)" : "123456:ABC…"}
+                value={s.telegramBotToken === "••••••••" ? "" : s.telegramBotToken}
+                onChange={(e) => patch("telegramBotToken", e.target.value)}
+              />
             </div>
             <div>
               <label className={label}>Telegram chat ID (optional)</label>
@@ -234,9 +236,11 @@ export function SettingsClient({ initial }: { initial: Settings }) {
               <label className={label}>Generic alert webhook (Slack/Discord/ntfy, optional)</label>
               <input
                 className={field}
-                value={s.webhookUrl}
+                type="password"
+                autoComplete="off"
+                value={s.webhookUrl === "••••••••" ? "" : s.webhookUrl}
                 onChange={(e) => patch("webhookUrl", e.target.value)}
-                placeholder="https://example.com/hooks/alert"
+                placeholder={s.webhookUrl === "••••••••" ? "•••••••• (stored — type to replace)" : "https://example.com/hooks/alert"}
               />
             </div>
           </div>

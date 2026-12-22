@@ -69,48 +69,181 @@ const ALLOWED_TAGS = new Set([
   "ul", "ol", "li", "blockquote", "a", "strong", "em", "b", "i",
   "img", "br", "pre", "code", "figure", "figcaption", "div", "span",
 ]);
+const VOID_TAGS = new Set(["img", "br"]);
 const ALLOWED_ATTRS: Record<string, Set<string>> = {
-  a: new Set(["href", "title"]),
+  a: new Set(["href", "title", "rel", "target"]),
   img: new Set(["src", "alt", "loading", "width", "height"]),
+  p: new Set(["class"]),
   pre: new Set(["class"]),
   code: new Set(["class"]),
 };
+// Elements whose *contents* are dangerous/meaningless in article bodies.
+const DROP_WITH_CONTENTS = new Set([
+  "script", "style", "iframe", "object", "embed", "svg", "math", "form",
+  "template", "noscript", "head", "title", "link", "meta", "base", "video",
+  "audio", "source", "track", "input", "button", "select", "textarea",
+]);
+
+function decodeHtmlEntities(value: string): string {
+  return value
+    .replace(/&#x([0-9a-fA-F]+);?/g, (_, hex) => safeCodePoint(parseInt(hex, 16)))
+    .replace(/&#(\d+);?/g, (_, dec) => safeCodePoint(parseInt(dec, 10)))
+    .replace(/&quot;/gi, '"')
+    .replace(/&apos;/gi, "'")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&amp;/gi, "&");
+}
+
+function safeCodePoint(code: number): string {
+  if (!Number.isInteger(code) || code <= 0 || code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff)) return "";
+  try {
+    return String.fromCodePoint(code);
+  } catch {
+    return "";
+  }
+}
+
+function escapeAttrValue(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function isSafeUrl(raw: string, kind: "href" | "src"): boolean {
+  // Decode first so entity/whitespace-obfuscated schemes can't slip through.
+  const decoded = decodeHtmlEntities(raw).trim().replace(/[\u0000-\u001f\u007f]/g, "");
+  if (!decoded) return false;
+  if (decoded.includes("\\")) return false;
+  if (decoded.startsWith("//")) return false; // protocol-relative
+  if (decoded.startsWith("#")) return kind === "href";
+  if (decoded.startsWith("/")) return true;
+  const scheme = decoded.match(/^([a-zA-Z][a-zA-Z0-9+.-]*):/)?.[1]?.toLowerCase();
+  if (!scheme) return true; // relative path / query
+  if (scheme === "http" || scheme === "https") return true;
+  if (kind === "href" && (scheme === "mailto" || scheme === "tel")) return true;
+  if (kind === "src" && /^data:image\/(?:png|jpe?g|gif|webp);base64,/i.test(decoded)) return true;
+  return false;
+}
+
+function sanitizeAttrValue(tag: string, name: string, rawValue: string): string | null {
+  const value = decodeHtmlEntities(rawValue);
+  if (name === "href") return isSafeUrl(value, "href") ? value.trim() : null;
+  if (name === "src") return isSafeUrl(value, "src") ? value.trim() : null;
+  if (name === "target") return value.trim() === "_blank" ? "_blank" : null;
+  if (name === "rel") {
+    const tokens = value.toLowerCase().split(/\s+/).filter((t) => ["noopener", "noreferrer", "nofollow", "ugc", "sponsored"].includes(t));
+    return tokens.length ? [...new Set(tokens)].join(" ") : null;
+  }
+  if (name === "loading") return value.trim() === "lazy" || value.trim() === "eager" ? value.trim() : null;
+  if (name === "width" || name === "height") {
+    const m = value.trim().match(/^(\d{1,5})(px|%)?$/i);
+    return m ? `${m[1]}${(m[2] ?? "").toLowerCase()}` : null;
+  }
+  if (name === "class") {
+    const tokens = value.split(/\s+/).filter(Boolean);
+    if (tag === "p") return tokens.includes("source-credit") ? "source-credit" : null;
+    const safe = tokens.filter((t) => /^[a-zA-Z0-9_-]+$/.test(t));
+    return safe.length ? safe.join(" ") : null;
+  }
+  return value;
+}
+
+function escapeStrayLt(text: string): string {
+  return text.replace(/</g, "&lt;");
+}
 
 export function sanitizeHtml(html: string): string {
-  // Remove script/style entirely, then walk tags.
-  let out = html
-    .replace(/<script[\s\S]*?<\/script>/gi, "")
-    .replace(/<style[\s\S]*?<\/style>/gi, "")
-    .replace(/<!--[\s\S]*?-->/g, "");
+  // Drop dangerous containers together with their contents (incl. unclosed).
+  let cleaned = html;
+  for (const tag of DROP_WITH_CONTENTS) {
+    const re = new RegExp(`<${tag}\\b[^>]*>[\\s\\S]*?(?:</${tag}\\s*>|$)`, "gi");
+    cleaned = cleaned.replace(re, "");
+  }
+  cleaned = cleaned.replace(/<!--[\s\S]*?-->/g, "").replace(/<!\[CDATA\[[\s\S]*?\]\]>/g, "");
 
-  out = out.replace(/<\/?([a-zA-Z][a-zA-Z0-9]*)((\s+[^<>]*?)?)\s*\/?>/g, (match) => {
-    const tagMatch = match.match(/^<\/?([a-zA-Z][a-zA-Z0-9]*)/);
-    if (!tagMatch) return "";
-    const rawTag = tagMatch[1].toLowerCase();
-    // Blog post bodies already have an <h1> (the page title) — demote any
-    // LLM-emitted h1 to h2 so the heading hierarchy stays valid.
+  const tagRe = /<\/?([a-zA-Z][a-zA-Z0-9]*)((?:\s+[^\s<>"'/=]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'`=<>]+))?)*)\s*\/?>/g;
+  let out = "";
+  let lastIndex = 0;
+  let match: RegExpExecArray | null;
+  while ((match = tagRe.exec(cleaned)) !== null) {
+    out += escapeStrayLt(cleaned.slice(lastIndex, match.index));
+    lastIndex = match.index + match[0].length;
+
+    const rawTag = match[1].toLowerCase();
     const tag = rawTag === "h1" ? "h2" : rawTag;
-    if (!ALLOWED_TAGS.has(tag)) return ""; // drop unknown tags, keep text
-    const closing = match.startsWith("</");
-    const attrs = ALLOWED_ATTRS[tag] ?? new Set<string>();
-    let kept = "";
-    if (!closing) {
-      const attrMatches = match.matchAll(/\s([a-zA-Z-]+)\s*=\s*"([^"]*)"/g);
-      for (const m of attrMatches) {
-        const name = m[1].toLowerCase();
-        let value = m[2].replace(/"/g, "");
-        if (!attrs.has(name)) continue;
-        if (name === "href" || name === "src") {
-          if (!/^(https?:|\/|#|data:image\/)/i.test(value)) continue;
-          value = value.replace(/[\\]/g, "");
-        }
-        kept += ` ${name}="${value}"`;
-      }
+    if (!ALLOWED_TAGS.has(tag)) continue; // drop unknown tags, keep text
+    const closing = match[0].startsWith("</");
+    if (closing) {
+      if (!VOID_TAGS.has(tag)) out += `</${tag}>`;
+      continue;
     }
-    return closing ? `</${tag}>` : `<${tag}${kept}>`;
-  });
+    const allowed = ALLOWED_ATTRS[tag] ?? new Set<string>();
+    let kept = "";
+    const seen = new Set<string>();
+    const attrString = match[2] ?? "";
+    const attrRe = /([a-zA-Z_:][a-zA-Z0-9_:.-]*)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'`=<>]+)))?/g;
+    let attrMatch: RegExpExecArray | null;
+    while ((attrMatch = attrRe.exec(attrString)) !== null) {
+      const name = attrMatch[1].toLowerCase();
+      if (!allowed.has(name) || seen.has(name)) continue;
+      seen.add(name);
+      const rawValue = attrMatch[2] ?? attrMatch[3] ?? attrMatch[4] ?? "";
+      const value = sanitizeAttrValue(tag, name, rawValue);
+      if (value === null) continue;
+      kept += ` ${name}="${escapeAttrValue(value)}"`;
+    }
+    out += `<${tag}${kept}>`;
+  }
+  out += escapeStrayLt(cleaned.slice(lastIndex));
 
   return out.replace(/\n{3,}/g, "\n\n").trim();
+}
+
+/** Escape a value for safe interpolation into HTML text or a quoted attribute. */
+export function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+/** Escape a user term for use inside a SQLite LIKE pattern (use with ESCAPE '\\'). */
+export function escapeLikePattern(value: string): string {
+  return value.replace(/\\/g, "\\\\").replace(/%/g, "\\%").replace(/_/g, "\\_");
+}
+
+/** Parse a stored/env boolean. Canonical stored form is "1"/"0". */
+export function parseStoredBool(value: string | undefined | null, fallback: boolean): boolean {
+  if (value === undefined || value === null || value === "") return fallback;
+  const v = String(value).trim().toLowerCase();
+  if (["1", "true", "yes", "on"].includes(v)) return true;
+  if (["0", "false", "no", "off"].includes(v)) return false;
+  return fallback;
+}
+
+/** Absolute site base URL from env, without a trailing slash. */
+export function siteBaseUrl(): string {
+  const env = (process.env.NEXT_PUBLIC_SITE_URL ?? "").trim();
+  if (env) return env.replace(/\/$/, "");
+  if (process.env.VERCEL_URL) return `https://${process.env.VERCEL_URL.replace(/\/$/, "")}`;
+  return "http://localhost:3000";
+}
+
+/** JSON.stringify hardened for safe embedding in inline <script> JSON-LD. */
+export function stringifyJsonLd(value: unknown): string {
+  return JSON.stringify(value)
+    .replace(/</g, "\\u003c")
+    .replace(/>/g, "\\u003e")
+    .replace(/&/g, "\\u0026")
+    .replace(/\u2028/g, "\\u2028")
+    .replace(/\u2029/g, "\\u2029");
 }
 
 export function shortUrl(url: string, max = 70): string {

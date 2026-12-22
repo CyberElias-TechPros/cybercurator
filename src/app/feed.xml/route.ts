@@ -1,4 +1,5 @@
 import { db, type PostRow } from "@/lib/db";
+import { siteBaseUrl } from "@/lib/utils";
 import { NextResponse } from "next/server";
 
 export const dynamic = "force-dynamic";
@@ -21,7 +22,7 @@ export async function GET() {
     )
     .all() as unknown as PostRow[];
 
-  const base = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
+  const base = siteBaseUrl();
 
   const items = posts
     .map((p) => {

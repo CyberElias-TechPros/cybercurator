@@ -64,8 +64,10 @@ function localPut(bytes: ArrayBuffer, key: string, mime: string) {
       `Local media write failed (${(e as Error).message}). Check DATA_DIR/permissions.`,
     );
   }
-  const keyOnly = cleanKey.includes("/") ? cleanKey.slice(cleanKey.indexOf("/") + 1) : cleanKey;
-  const url = `/media/${keyOnly.split("/").join("/")}`;
+  // The returned URL must mirror the on-disk path exactly: Next serves
+  // public/media/<key> at /media/<key>. (Previously the first path segment
+  // was stripped, so every local URL 404'd.)
+  const url = `/media/${cleanKey}`;
   return {
     url,
     key: `local:${cleanKey}`,
@@ -77,7 +79,7 @@ function localPut(bytes: ArrayBuffer, key: string, mime: string) {
 // --- R2 / S3 SigV4 ------------------------------------------------------
 function r2Credentials() {
   const s = getSettings();
-  const endpoint = (process.env.R2_ENDPOINT || s.ollamaBaseUrl ? process.env.R2_ENDPOINT : "");
+  const endpoint = process.env.R2_ENDPOINT || "";
   const bucket = process.env.R2_BUCKET;
   const accessKeyId = process.env.R2_ACCESS_KEY_ID;
   const secret = process.env.R2_SECRET_ACCESS_KEY;
@@ -137,6 +139,12 @@ async function r2Put(bytes: ArrayBuffer, mime: string, key: string): Promise<Sto
   const signature = hmac(k, stringToSign).toString("hex");
 
   const url = `${endpoint.replace(/\/$/, "")}${path}`;
+  // The endpoint is operator configuration, not user input, but refuse
+  // obviously unsupported schemes before signing anything.
+  const ep = new URL(url);
+  if (ep.protocol !== "https:" && ep.protocol !== "http:") {
+    throw new Error(`R2 endpoint must be http(s): ${ep.protocol}`);
+  }
   const res = await fetch(url, {
     method: "PUT",
     headers: {

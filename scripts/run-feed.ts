@@ -24,7 +24,7 @@ async function main() {
     if (existing) {
       feedId = existing.id;
     } else {
-      const r = d.prepare("INSERT INTO feeds (name, url) VALUES (?, ?)").run(host, arg);
+      const r = d.prepare("INSERT INTO feeds (name, url, created_at) VALUES (?, ?, ?)").run(host, arg, now());
       feedId = Number(r.lastInsertRowid);
       console.log(`Created feed #${feedId} for ${arg}`);
     }

@@ -5,7 +5,7 @@
  *
  *   npx tsx scripts/seed-demo.ts
  */
-import { db } from "../src/lib/db";
+import { db, now } from "../src/lib/db";
 
 const FEEDS = [
   { name: "Hacker News (best)", url: "https://hnrss.org/frontpage", category: "Tech", interval: 15, max: 3 },
@@ -19,8 +19,8 @@ async function main() {
     const existing = d.prepare("SELECT id FROM feeds WHERE url = ?").get(f.url);
     if (!existing) {
       d.prepare(
-        "INSERT INTO feeds (name, url, category, interval_minutes, max_items) VALUES (?, ?, ?, ?, ?)"
-      ).run(f.name, f.url, f.category, f.interval, f.max);
+        "INSERT INTO feeds (name, url, category, interval_minutes, max_items, created_at) VALUES (?, ?, ?, ?, ?, ?)"
+      ).run(f.name, f.url, f.category, f.interval, f.max, now());
       console.log(`  + ${f.name}`);
     }
   }
