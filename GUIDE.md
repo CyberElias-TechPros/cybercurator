@@ -81,7 +81,7 @@ Machine-facing honesty stays where it belongs: source credit links per story,
 
 ## Release gates (all must pass — doc 26 §9)
 
-Typecheck+tests+build green · e2e/a11y CI green · no critical security defects ·
+Typecheck+lint+tests+build green · e2e/a11y CI green · no critical security defects ·
 primary journeys runtime-verified · backups restorable · public-copy lexicon
 swept · legal basics present · blockers explicitly owner-accepted.
 

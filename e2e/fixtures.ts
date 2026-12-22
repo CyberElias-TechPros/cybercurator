@@ -7,7 +7,7 @@ import { seedE2EPost } from "./seed";
  * deterministic e2e post. (`page` cannot be used in beforeAll hooks —
  * it is test-scoped — hence this worker fixture pattern.)
  */
-export const test = base.extend<{}, { seedOnce: boolean }>({
+export const test = base.extend<Record<never, never>, { seedOnce: boolean }>({
   seedOnce: [
     async ({}, use) => {
       // Trigger server-side schema init with a plain request, then seed.

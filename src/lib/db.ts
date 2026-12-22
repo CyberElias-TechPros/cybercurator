@@ -46,6 +46,7 @@ type DbLike = {
 let _db: DbLike | null = null;
 
 function openDriver(file: string): DbLike {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports -- driver resolved at runtime, never bundled (see below)
   const { createRequire } = require("node:module") as typeof import("node:module");
   const r = createRequire(__filename);
   try {

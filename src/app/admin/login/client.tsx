@@ -1,8 +1,10 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 
 export function ClientLoginForm() {
+  const router = useRouter();
   const [token, setToken] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -21,7 +23,8 @@ export function ClientLoginForm() {
       setError(j.error ?? "Invalid token");
       return;
     }
-    location.href = "/admin";
+    router.push("/admin");
+    router.refresh();
   };
 
   return (

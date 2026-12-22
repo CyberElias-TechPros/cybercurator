@@ -1,5 +1,3 @@
-import { db } from "@/lib/db";
-import { getSettings } from "@/lib/settings";
 
 export const dynamic = "force-dynamic";
 
@@ -12,7 +10,6 @@ export async function GET(req: Request) {
   const base = process.env.NEXT_PUBLIC_SITE_URL?.trim()
     ? process.env.NEXT_PUBLIC_SITE_URL.trim().replace(/\/$/, "")
     : new URL(req.url).origin;
-  const s = getSettings();
   // Admin is token-gated; keep crawlers out of it.
   const lines = [
     "User-agent: *",

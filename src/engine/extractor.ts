@@ -62,7 +62,6 @@ export function parseArticle(html: string, pageUrl: string): ExtractedArticle | 
   const doc = dom.window.document;
 
   const ogImage = doc.querySelector('meta[property="og:image"]')?.getAttribute("content") || null;
-  const canonical = doc.querySelector('link[rel="canonical"]')?.getAttribute("href") || null;
 
   try {
     const article = new Readability(doc.cloneNode(true) as Document, {

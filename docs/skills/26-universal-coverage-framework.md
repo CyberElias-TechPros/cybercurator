@@ -190,7 +190,7 @@ insufficiently tested · 4 tested/substantially verified · 5 verified vs criter
 | 21 | Monitoring | 1 | 4 | 4 | in-app stats/alerts + external uptime probe (uptime.yml → /api/health) + error_events log (/admin/errors) |
 | 22 | Documentation | 3 | 4 | 5 | docs 00–26 + README/AGENTS |
 | 23 | Admin functionality | 2 | 4 | 5 | dashboard/feeds/queue/providers/settings |
-| 24 | Maintainability | 2 | 4 | 5 | strict TS, small modules; lint gate absent |
+| 24 | Maintainability | 2 | 4 | 5 | strict TS, small modules; ESLint gate in CI (--max-warnings=0) |
 | 25 | Domain (APK store) | 1 | 1 | 4 | content engine only; catalog/scan gated (B1) |
 
 **Blockers (never averaged away):**
@@ -206,7 +206,7 @@ Scores are inputs to judgement, not substitutes for §9 gates.
 Foundations first (data integrity → auth → core flows → hardening):
 1. ~~**E2E + a11y CI gate**~~ — DONE: `e2e.yml` (Playwright smoke + axe on /, /post/*, /category/*, /privacy, /terms). Lifts #18 (2→3) and #15 evidence.
 2. ~~**External uptime + error tracking**~~ — DONE: `uptime.yml` (10-min external probe, issue-on-failure) + `error_events` capture via instrumentation onRequestError. Lifts #21 (3→4), resolves B4.
-3. **Lint gate in CI** — cheap maintainability win (#24).
+3. ~~**Lint gate in CI**~~ — DONE: ESLint flat config (core-web-vitals + TS), zero-warning gate in ci.yml. (#24)
 4. **Store v2 sequence** (doc 25 §5): legal review → catalogue schema (apps/versions/assets/signatures) → intake+scan quarantine → public app pages (long-tail titles, version archives) → only then downloads.
 5. **Community v3**: accounts (full §18.3 lifecycle: verify, reset, revoke, delete) → comments with moderation queue (Domain 26) → bookmarks.
 6. **Offline/service-worker + responsive image variants** — performance tier-up.

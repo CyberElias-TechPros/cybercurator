@@ -90,6 +90,9 @@ npx tsx scripts/seed-demo.ts    # seed a demo feed + run one spin
 - E2E + a11y gate (`.github/workflows/e2e.yml`): Playwright smoke journeys
   plus axe WCAG checks on `/`, `/post/*`, `/category/*`, `/privacy`, `/terms`.
   Runs on every PR; a red e2e job blocks merge (doc 26 §9).
+- Lint gate (`npm run lint`, ESLint flat config): zero-warning policy
+  (`--max-warnings=0`) on every PR via ci.yml; scoped disables must
+  carry a justification comment.
 - Monitoring: `.github/workflows/uptime.yml` probes production every
   10 min; unhandled server errors are logged to `error_events`
   (dashboard widget + `/admin/errors`) via `src/instrumentation.ts`.

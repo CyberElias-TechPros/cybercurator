@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import Link from "next/link";
 import { headers } from "next/headers";
 import { db, type PostRow } from "@/lib/db";
-import { getSettings } from "@/lib/settings";
 import { sanitizeHtml, siteBaseUrl, stringifyJsonLd, isBotUserAgent } from "@/lib/utils";
 import { Header } from "@/components/Header";
 import { Footer } from "@/components/Footer";
@@ -81,7 +81,7 @@ export async function generateMetadata({ params }: { params: Promise<Params> }):
  * Emitted inline on the page so crawlers/AI retrievers get the full structured
  * context including a plain-text answer (articleBody) and FAQ snippets.
  */
-function postJsonLd(post: PostRow, s: ReturnType<typeof getSettings>): object {
+function postJsonLd(post: PostRow): object {
   const postUrl = absFor(`/post/${post.published_slug}`);
   const ogImage = post.og_image ? (post.og_image.startsWith("http") ? post.og_image : absFor(post.og_image)) : undefined;
   const sourceUrl = safeHttpUrl(post.source_url);
@@ -148,7 +148,6 @@ function postJsonLd(post: PostRow, s: ReturnType<typeof getSettings>): object {
 export default async function PostPage({ params }: { params: Promise<Params> }) {
   const { slug } = await params;
   const d = db();
-  const s = getSettings();
 
   const post = d
     .prepare("SELECT * FROM posts WHERE status = 'published' AND published_slug = ?")
@@ -177,7 +176,7 @@ export default async function PostPage({ params }: { params: Promise<Params> }) 
     )
     .all(post.id, post.category ?? "", post.feed_id) as unknown as PostRow[];
 
-  const jsonLd = postJsonLd(post, s);
+  const jsonLd = postJsonLd(post);
   const sourceSafe = safeHttpUrl(post.source_url);
   const sourceHost = (() => { try { return sourceSafe ? new URL(sourceSafe).hostname : null; } catch { return null; } })();
   const publishedLabel = post.published_at
@@ -196,7 +195,7 @@ export default async function PostPage({ params }: { params: Promise<Params> }) 
 
       <main id="main-content" className="mx-auto max-w-[1280px] px-4 pb-4 sm:px-6 lg:px-8">
         <p className="mono-label pt-8">
-          <a href="/" className="transition hover:text-[var(--accent)]">Home</a>
+          <Link href="/" className="transition hover:text-[var(--accent)]">Home</Link>
           {post.category && categoryHref && (
             <>
               <span className="mx-1.5 text-[var(--text-faint)]">/</span>
@@ -347,7 +346,7 @@ export default async function PostPage({ params }: { params: Promise<Params> }) 
                 </p>
                 <div className="mt-3.5 flex flex-wrap gap-2">
                   <a href="/feed.xml" className="btn btn-primary btn-pill btn-sm">RSS feed</a>
-                  <a href="/" className="btn btn-outline btn-pill btn-sm">All stories</a>
+                  <Link href="/" className="btn btn-outline btn-pill btn-sm">All stories</Link>
                 </div>
               </div>
             </aside>

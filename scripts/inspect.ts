@@ -26,4 +26,8 @@ function walk(dir: string): string[] {
 
 const media = walk("public/media");
 console.log("\nMedia files:");
-media.length ? media.forEach((m) => console.log(" ", m)) : console.log("  (none)");
+if (media.length > 0) {
+  media.forEach((m) => console.log(" ", m));
+} else {
+  console.log("  (none)");
+}

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { db, now } from "@/lib/db";
+import { db } from "@/lib/db";
 import { isAuthed, err } from "@/lib/api-helpers";
 import { sync as syncDb } from "@/lib/db-sync";
 

@@ -61,7 +61,7 @@ export default function TermsPage() {
 
             <h2>No warranty</h2>
             <p>
-              The site is provided "as is", without warranties of any kind. We work to keep information
+              The site is provided &ldquo;as is&rdquo;, without warranties of any kind. We work to keep information
               accurate and pages fast, but we cannot guarantee uninterrupted availability or error-free content.
             </p>
 
