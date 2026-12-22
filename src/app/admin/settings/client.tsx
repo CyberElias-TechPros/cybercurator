@@ -255,7 +255,7 @@ export function SettingsClient({ initial }: { initial: Settings }) {
         <button
           onClick={save}
           disabled={pending}
-          className="rounded-lg bg-gradient-to-r from-[#7c6cff] to-[#c084fc] px-5 py-2.5 text-sm font-semibold text-[#0a0a0f] transition hover:opacity-90 disabled:opacity-40"
+          className="btn btn-primary"
         >
           {pending ? "Saving…" : "Save settings"}
         </button>

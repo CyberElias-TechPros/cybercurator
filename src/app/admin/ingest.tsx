@@ -57,7 +57,7 @@ export function OneOffIngest() {
         <button
           type="submit"
           disabled={busy}
-          className="rounded-lg bg-gradient-to-r from-[#7c6cff] to-[#c084fc] px-4 py-2 text-sm font-semibold text-[#0a0a0f] transition hover:opacity-90 disabled:opacity-40"
+          className="btn btn-primary disabled:opacity-40"
         >
           {busy ? "Ingesting…" : "Ingest"}
         </button>

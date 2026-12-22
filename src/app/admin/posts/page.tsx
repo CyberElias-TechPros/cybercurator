@@ -8,12 +8,12 @@ import { PostActions } from "./actions";
 export const dynamic = "force-dynamic";
 
 const STATUS_STYLES: Record<string, string> = {
-  published: "bg-emerald-400/15 text-emerald-400",
-  ready: "bg-[#7c6cff]/15 text-[var(--accent-2)]",
-  fetched: "bg-zinc-500/15 text-zinc-400",
-  processing: "bg-amber-400/15 text-amber-400",
-  failed: "bg-red-400/15 text-red-400",
-  discarded: "bg-zinc-700/30 text-zinc-500 line-through",
+  published: "bg-[var(--mint)] text-[var(--mint-ink)]",
+  ready: "bg-[var(--cobalt-bg)] text-[var(--cobalt-ink)]",
+  fetched: "bg-[var(--surface-3)] text-[var(--text-dim)]",
+  processing: "bg-[var(--amber-bg)] text-[var(--amber-ink)]",
+  failed: "bg-[var(--rose-bg)] text-[var(--rose-ink)]",
+  discarded: "bg-[var(--surface-3)] text-[var(--text-faint)] line-through",
 };
 
 export default async function AdminPosts({
