@@ -7,7 +7,7 @@ import { detectNearDup } from "@/lib/dedupe-near";
 import { uploadMedia } from "@/lib/media";
 import { publishDbSnapshot, ensureDbReady } from "@/lib/db-sync";
 import { sendAlert } from "./alerts";
-import { fetchFeed, type FeedItem } from "./feeds";
+import { fetchFeed } from "./feeds";
 import { extractFullText } from "./extractor";
 import { rewrite } from "./rewriter";
 
@@ -39,10 +39,8 @@ async function localizeImages(
   ogImage: string | null,
   postTitle: string,
   feedName: string,
-  sourceUrl: string | null = null,
-  sum = ""
+  sourceUrl: string | null = null
 ): Promise<{ html: string; ogImage: string | null; media: { url: string; bytes: number; mime: string }[] }> {
-  const s = getSettings();
   const media: { url: string; bytes: number; mime: string }[] = [];
   const slug = slugify(postTitle, 60);
   const keyPrefix = `${slugify(feedName, 30)}/${slug}`;
@@ -60,7 +58,6 @@ async function localizeImages(
     }
   };
 
-  let counter = 0;
   const rewriteSrc = async (src: string): Promise<string | null> => {
     if (!src) return null;
     const abs = resolveUrl(src);
@@ -160,8 +157,7 @@ export async function processPost(postId: number): Promise<"ready" | "published"
       ogImage,
       spun.title,
       feedName,
-      post.source_url ?? null,
-      sha256(post.guid ?? String(postId)).slice(0, 12)
+      post.source_url ?? null
     );
     // CRITICAL: source_url is attacker-controlled (feed publisher). It must
     // be scheme-validated AND HTML-escaped before interpolation — previously

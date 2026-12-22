@@ -81,14 +81,6 @@ export default async function CategoryPage({
        GROUP BY category ORDER BY c DESC, category ASC`
     )
     .all() as unknown as { category: string; c: number }[];
-  const providers = d
-    .prepare(
-      `SELECT DISTINCT llm_provider FROM posts
-       WHERE status = 'published' AND lower(replace(category, ' ', '-')) = ?
-         AND llm_provider IS NOT NULL AND llm_provider != '' ORDER BY llm_provider`
-    )
-    .all(slug) as unknown as { llm_provider: string }[];
-
   const totalInCategory = allCategories.find((r) => slugifyCategory(r.category) === slug)?.c ?? matches.length;
 
   const sortHref = (asc: boolean) => {
@@ -98,14 +90,6 @@ export default async function CategoryPage({
     const qs = sp.toString();
     return `/category/${slug}${qs ? `?${qs}` : ""}`;
   };
-  const providerHref = (p: string | null) => {
-    const sp = new URLSearchParams();
-    if (sortAsc) sp.set("sort", "oldest");
-    if (p) sp.set("provider", p);
-    const qs = sp.toString();
-    return `/category/${slug}${qs ? `?${qs}` : ""}`;
-  };
-
   return (
     <>
       <Header statusRight={`Index · ${totalInCategory.toLocaleString()} stories · ${current}`} />

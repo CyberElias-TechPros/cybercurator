@@ -1,5 +1,4 @@
 import { requireAdmin } from "@/lib/admin-guard";
-import { formatRelative } from "@/lib/utils";
 import { ProvidersClient } from "./providers-client";
 
 export const dynamic = "force-dynamic";

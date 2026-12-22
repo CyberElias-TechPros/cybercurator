@@ -33,8 +33,10 @@ export function ProvidersClient() {
   };
 
   useEffect(() => {
+    // Window-filtered reload: fetching when windowMin changes is the
+    // intended sync with the stats API (load is re-created per render).
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     load(windowMin);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [windowMin]);
 
   const rateColor = (r: number | null) =>

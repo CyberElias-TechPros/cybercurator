@@ -1,6 +1,5 @@
 import { db, type PostRow } from "@/lib/db";
 import { siteBaseUrl } from "@/lib/utils";
-import { NextResponse } from "next/server";
 
 export const dynamic = "force-dynamic";
 

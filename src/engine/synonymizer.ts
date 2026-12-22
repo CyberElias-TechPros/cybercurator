@@ -118,7 +118,7 @@ function hashPick(input: string, options: string[]): string {
 }
 
 function spinText(text: string): string {
-  return text.replace(/[A-Za-z][A-Za-z'-]{2,}/g, (word, offset: number, whole: string) => {
+  return text.replace(/[A-Za-z][A-Za-z'-]{2,}/g, (word, offset: number) => {
     const lower = word.toLowerCase();
     if (STOP_WORDS.has(lower)) return word;
     const options = SYN[lower];

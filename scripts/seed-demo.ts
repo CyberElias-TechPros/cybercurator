@@ -5,7 +5,7 @@
  *
  *   npx tsx scripts/seed-demo.ts
  */
-import { db, now } from "../src/lib/db";
+import { db } from "../src/lib/db";
 
 const FEEDS = [
   { name: "Hacker News (best)", url: "https://hnrss.org/frontpage", category: "Tech", interval: 15, max: 3 },

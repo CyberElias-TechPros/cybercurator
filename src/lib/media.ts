@@ -78,7 +78,6 @@ function localPut(bytes: ArrayBuffer, key: string, mime: string) {
 
 // --- R2 / S3 SigV4 ------------------------------------------------------
 function r2Credentials() {
-  const s = getSettings();
   const endpoint = process.env.R2_ENDPOINT || "";
   const bucket = process.env.R2_BUCKET;
   const accessKeyId = process.env.R2_ACCESS_KEY_ID;

@@ -1,5 +1,4 @@
 import { db, type PostRow } from "@/lib/db";
-import { getSettings } from "@/lib/settings";
 import { escapeLikePattern } from "@/lib/utils";
 import { PostCard } from "@/components/PostCard";
 import { Header } from "@/components/Header";
@@ -28,7 +27,6 @@ export default async function Home({
   const sortPopular = sort === "popular";
 
   const d = db();
-  const settings = getSettings();
 
   const where: string[] = ["status = 'published'"];
   const params: (string | number)[] = [];
@@ -63,12 +61,6 @@ export default async function Home({
        GROUP BY category ORDER BY c DESC, category ASC`
     )
     .all() as unknown as { category: string; c: number }[];
-  const providerRows = d
-    .prepare(
-      `SELECT DISTINCT llm_provider FROM posts
-       WHERE status = 'published' AND llm_provider IS NOT NULL AND llm_provider != '' ORDER BY llm_provider`
-    )
-    .all() as unknown as { llm_provider: string }[];
   const grandTotal = (
     d.prepare("SELECT COUNT(*) AS c FROM posts WHERE status = 'published'").get() as { c: number }
   ).c;
