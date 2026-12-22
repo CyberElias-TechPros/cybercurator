@@ -23,7 +23,7 @@ function RssIcon() {
  * Pages pass statusLeft/statusRight for the mono ticker (counts, slugs).
  */
 export function Header({
-  statusLeft = "Curation engine live",
+  statusLeft = "Free APKs & games — updated daily",
   statusRight,
 }: {
   statusLeft?: string;

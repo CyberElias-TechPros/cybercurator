@@ -5,7 +5,7 @@ import { Footer } from "@/components/Footer";
 export default function NotFound() {
   return (
     <>
-      <Header statusLeft="Curation engine live" statusRight="Error · 404" />
+      <Header statusRight="Error · 404" />
       <main id="main-content" className="mx-auto grid max-w-[1280px] place-items-center px-4 py-20 sm:px-6 lg:px-8">
         <div className="text-center">
           <p className="pill pill-rose mx-auto">Error · Not found</p>

@@ -8,7 +8,7 @@ const spec = {
   "info": {
     "title": "APK Vault API",
     "version": "1.0.0",
-    "description": "Curation engine + blog management API. Public: GET /health and GET /feeds (minimal fields). Everything else requires admin auth: a signed session cookie (POST /auth with ADMIN_TOKEN) or an Authorization: Bearer <ADMIN_TOKEN> header. POST /run runs all due feeds (or one feed with {feedId})."
+    "description": "APK Vault management API. Public: GET /health and GET /feeds (minimal fields). Everything else requires admin auth: a signed session cookie (POST /auth with ADMIN_TOKEN) or an Authorization: Bearer <ADMIN_TOKEN> header. POST /run runs all due feeds (or one feed with {feedId})."
   },
   "servers": [
     {

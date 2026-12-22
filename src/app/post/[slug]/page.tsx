@@ -224,7 +224,7 @@ export default async function PostPage({ params }: { params: Promise<Params> }) 
                       {post.category}
                     </span>
                   )}
-                  {post.llm_provider && <span className="pill pill-cobalt">Spun by {post.llm_provider}</span>}
+                  {post.llm_provider && <span className="pill pill-cobalt">AI-assisted</span>}
                   {post.read_minutes && <span className="pill pill-outline">{post.read_minutes} min read</span>}
                 </div>
                 <h1 className="font-display mt-3 text-[clamp(1.9rem,4.5vw,3.1rem)] font-bold uppercase leading-[1.02]" itemProp="headline">
@@ -330,7 +330,7 @@ export default async function PostPage({ params }: { params: Promise<Params> }) 
                     ["Published", publishedLabel ?? "—"],
                     ["Read time", post.read_minutes ? `${post.read_minutes} min` : "—"],
                     ["Word count", post.word_count ? post.word_count.toLocaleString() : "—"],
-                    ["Spun by", post.llm_provider ?? "—"],
+                    ["AI-assisted", post.llm_provider ? "Yes" : "—"],
                     ["Category", post.category ?? "—"],
                   ].map(([k, v]) => (
                     <div key={k} className="flex items-center justify-between gap-3 border-b border-[var(--border)] py-2.5 last:border-b-0">

@@ -38,11 +38,11 @@ export function Footer() {
               APK<span className="text-[var(--accent)]">Vault</span>
             </p>
             <p className="mt-3 max-w-xs text-sm leading-relaxed text-[var(--text-dim)]">
-              Free Android APKs, mods and games — plus app and gaming stories pulled from
-              tracked feeds, rewritten clean, and published with full source credit.
+              Free Android APKs, mods and games — plus the latest app and gaming stories,
+              published daily with full source credit.
             </p>
             <p className="mono-label mt-4 flex items-center gap-2">
-              <span className="pulse-dot" aria-hidden="true" /> Engine operational
+              <span className="pulse-dot" aria-hidden="true" /> Updated daily
             </p>
           </div>
           {COLS.map((col) => (
@@ -62,7 +62,7 @@ export function Footer() {
         </div>
         <div className="mt-10 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border)] pt-4">
           <p className="mono-label">© 2025–{year} APK Vault · Free Android APKs &amp; Games — credited always</p>
-          <p className="mono-label !text-[var(--accent)]">Verified curation pipeline</p>
+          <p className="mono-label !text-[var(--accent)]">Free to read · Credited always</p>
         </div>
       </div>
     </footer>
