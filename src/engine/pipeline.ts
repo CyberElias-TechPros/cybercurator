@@ -2,7 +2,10 @@ import { db, now, type FeedRow, type PostRow } from "@/lib/db";
 import { getSettings, type Provider } from "@/lib/settings";
 import { sanitizeHtml, wordCount, readingTime, slugify, uniqueSlug } from "@/lib/utils";
 import { sha256 } from "@/lib/crypto";
+import { safeFetch } from "@/lib/ssrf";
+import { detectNearDup } from "@/lib/dedupe-near";
 import { uploadMedia } from "@/lib/media";
+import { publishDbSnapshot, ensureDbReady } from "@/lib/db-sync";
 import { sendAlert } from "./alerts";
 import { fetchFeed, type FeedItem } from "./feeds";
 import { extractFullText } from "./extractor";
@@ -62,12 +65,13 @@ async function localizeImages(
     const abs = resolveUrl(src);
     if (!abs || abs.startsWith("/media/")) return src.startsWith("/media/") ? src : null;
     try {
-      const res = await fetch(abs, {
+      // SSRF-guarded fetch: media URLs come from third-party content.
+      const res = await safeFetch(abs, {
         signal: AbortSignal.timeout(30_000),
         headers: sourceUrl
           ? { "User-Agent": "Mozilla/5.0 (compatible; CyberCurator media fetcher)", Referer: sourceUrl }
           : { "User-Agent": "Mozilla/5.0 (compatible; CyberCurator media fetcher)" },
-        redirect: "follow",
+        ssrf: {},
       });
       if (!res.ok) return null;
       const mime = (res.headers.get("content-type") ?? "").split(";")[0].trim();
@@ -158,17 +162,25 @@ export async function processPost(postId: number): Promise<"ready" | "published"
 
     let finalStatus: "ready" | "published" = "ready";
     if (s.autoPublish) {
-      finalStatus = "published";
-      const base = slugify(spun.title);
-      const exists = (sl: string) =>
-        !!d.prepare("SELECT 1 FROM posts WHERE published_slug = ? AND id != ?").get(sl, postId);
-      const slug = uniqueSlug(base, exists);
-      d.prepare(`UPDATE posts SET published_slug = ?, published_at = ?, status = 'published', updated_at = ? WHERE id = ?`).run(
-        slug,
-        now(),
-        now(),
-        postId
-      );
+      // Near-duplicate gate: don't auto-publish what's effectively the same
+      // story we already published in this category. Route it to review.
+      const nearDup = detectNearDup({ ...post, content_html: fullBody } as PostRow);
+      if (nearDup.isNearDup) {
+        finalStatus = "ready"; // hold for a human instead of duplicating
+        console.info(`[pipeline] post #${postId} near-dup of #${nearDup.against} (${Math.round(nearDup.similarity * 100)}%) → held for review`);
+      } else {
+        finalStatus = "published";
+        const base = slugify(spun.title);
+        const exists = (sl: string) =>
+          !!d.prepare("SELECT 1 FROM posts WHERE published_slug = ? AND id != ?").get(sl, postId);
+        const slug = uniqueSlug(base, exists);
+        d.prepare(`UPDATE posts SET published_slug = ?, published_at = ?, status = 'published', updated_at = ? WHERE id = ?`).run(
+          slug,
+          now(),
+          now(),
+          postId
+        );
+      }
     }
 
     d.prepare(
@@ -200,6 +212,7 @@ export async function processPost(postId: number): Promise<"ready" | "published"
 
 /** Run one feed through the whole curation pipeline. */
 export async function runFeed(feedId: number): Promise<RunSummary | null> {
+  await ensureDbReady(); // serverless: restore the R2 snapshot before first SQLite open
   const d = db();
   const feed = d.prepare("SELECT * FROM feeds WHERE id = ?").get(feedId) as FeedRow | undefined;
   if (!feed || !feed.active) return null;
@@ -281,12 +294,14 @@ export async function runFeed(feedId: number): Promise<RunSummary | null> {
     d.prepare("UPDATE feeds SET last_run_at = ?, last_error = NULL WHERE id = ?").run(now(), feedId);
     d.prepare("UPDATE runs SET status = 'done', fetched = ?, published = ?, failed = ?, finished_at = ?, log = ? WHERE id = ?")
       .run(fetched, published, failed, now(), JSON.stringify(log), run.id);
+    await publishDbSnapshot().catch(() => {}); // serverless persistence (no-op on local FS)
     return { runId: Number(run.id), feedId, fetched, published, failed, processed, log };
   } catch (e) {
     const msg = (e as Error).message;
     d.prepare("UPDATE feeds SET last_run_at = ?, last_error = ? WHERE id = ?").run(now(), msg, feedId);
     d.prepare("UPDATE runs SET status = 'failed', finished_at = ?, log = ? WHERE id = ?")
       .run(now(), JSON.stringify([...log, `✗ ${msg}`]), run.id);
+    await publishDbSnapshot().catch(() => {}); // persist last_run_at so the next cron tick is due
     // Alert on run failure (best-effort, never blocks the pipeline).
     await sendAlert({
       kind: "run-failed",
@@ -301,6 +316,7 @@ export async function runFeed(feedId: number): Promise<RunSummary | null> {
 
 /** All due feeds right now; called by the scheduler and cron routes. */
 export async function runDueFeeds(): Promise<RunSummary[]> {
+  await ensureDbReady();
   const d = db();
   const due = d
     .prepare(
@@ -324,6 +340,7 @@ export async function runDueFeeds(): Promise<RunSummary[]> {
  * Dedupes by URL hash so re-ingesting the same link is a no-op.
  */
 export async function ingestOneOff(sourceUrl: string, category = "Manual"): Promise<PostRow> {
+  await ensureDbReady();
   const d = db();
 
   // Ensure a virtual "Manual" feed exists to own one-off posts.
@@ -346,6 +363,7 @@ export async function ingestOneOff(sourceUrl: string, category = "Manual"): Prom
     if (existing.status !== "published") {
       await processPost(dup.id);
     }
+    await publishDbSnapshot().catch(() => {});
     return d.prepare("SELECT * FROM posts WHERE id = ?").get(dup.id) as unknown as PostRow;
   }
 
@@ -379,5 +397,6 @@ export async function ingestOneOff(sourceUrl: string, category = "Manual"): Prom
   const postId = Number(r.lastInsertRowid);
 
   await processPost(postId);
+  await publishDbSnapshot().catch(() => {});
   return d.prepare("SELECT * FROM posts WHERE id = ?").get(postId) as unknown as PostRow;
 }

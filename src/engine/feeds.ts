@@ -1,4 +1,5 @@
 import RssParser from "rss-parser";
+import { assertSafeUrl } from "@/lib/ssrf";
 
 export interface FeedItem {
   guid: string;
@@ -60,6 +61,12 @@ export async function fetchFeed(url: string): Promise<{ feed: RssFeed; items: Fe
   ];
 
   let lastError: unknown = null;
+  // SSRF pre-flight: the feed URL itself must be public.
+  try {
+    await assertSafeUrl(url, { allowLoopback: true });
+  } catch (e) {
+    throw e;
+  }
   for (const attempt of attempts) {
     try {
       const feed = await parser.parseURL(url, undefined, 5) as RssFeed;

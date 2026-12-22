@@ -1,0 +1,24 @@
+name = "cybercurator-worker"
+main = "src/instrumentation.ts"
+workers_dev = true
+compatibility_date = "2024-01-01"
+account_id = "e543b6a0521fc8fd76447ceba097b665"
+
+[vars]
+NEXT_PUBLIC_SITE_URL = "https://freegameplay.site"
+
+# R2 bucket for DB snapshots + media
+[[r2_buckets]]
+bucket_name = "cybercurator"
+binding = "cybercurator"
+
+# D1 database (primary SQLite storage, offloads Vercel)
+[[d1_databases]]
+binding = "cybercurator_db"
+database_name = "cybercurator-db"
+database_id = "d42931ff-d193-441c-b2b0-7ec35c2fa79f"
+
+# KV for index caching
+[[kv_namespaces]]
+binding = "CYBERCURATOR_INDEX"
+id = "4633ec1d11e04941a13513a9bc2859a1"

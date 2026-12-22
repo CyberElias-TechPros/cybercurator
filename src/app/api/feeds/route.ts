@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { db, type FeedRow } from "@/lib/db";
 import { isAuthed, err } from "@/lib/api-helpers";
+import { sync as syncDb } from "@/lib/db-sync";
 
 export const dynamic = "force-dynamic";
 
@@ -72,6 +73,7 @@ export async function POST(req: Request) {
          RETURNING *`
       )
       .run(name, url, category, intervalMinutes, maxItems, pp);
+    await syncDb();
     return NextResponse.json(r, { status: 201 });
   } catch (e) {
     return err(500, (e as Error).message);

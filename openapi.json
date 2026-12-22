@@ -1,0 +1,131 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "CyberCurator API",
+    "version": "1.0.0",
+    "description": "Curation engine + blog management API. Read routes are public (feeds, posts, providers, health); mutation routes require the admin cookie (cookie: cc_admin == ADMIN_TOKEN)."
+  },
+  "servers": [{ "url": "/api" }],
+  "components": {
+    "securitySchemes": {
+      "adminCookie": { "type": "apiKey", "in": "cookie", "name": "cc_admin" }
+    }
+  },
+  "security": [{ "adminCookie": [] }],
+  "paths": {
+    "/feeds": {
+      "get": {
+        "summary": "List feeds",
+        "security": [],
+        "responses": { "200": { "description": "Active feeds (public) or all feeds (authed)." } }
+      },
+      "post": {
+        "summary": "Add / upsert a feed",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["url"],
+                "properties": {
+                  "url": { "type": "string", "format": "uri" },
+                  "name": { "type": "string" },
+                  "category": { "type": "string", "default": "News" },
+                  "interval_minutes": { "type": "integer", "default": 60, "minimum": 0 },
+                  "max_items": { "type": "integer", "default": 5, "minimum": 1 },
+                  "preferred_provider": { "type": ["string", "null"] }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": { "description": "Feed created." },
+          "400": { "description": "Bad URL." },
+          "401": { "description": "Not authenticated." }
+        }
+      }
+    },
+    "/feeds/{id}": {
+      "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }],
+      "patch": {
+        "summary": "Update a feed (interval, category, active, preferred_provider).",
+        "responses": { "200": { "description": "Updated feed." }, "404": { "description": "Not found." } }
+      },
+      "delete": { "summary": "Delete a feed + its posts.", "responses": { "200": { "description": "Deleted." } } }
+    },
+    "/feeds/{id}/run": {
+      "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }],
+      "post": { "summary": "Run the pipeline for one feed now.", "responses": { "200": { "description": "RunSummary." } } }
+    },
+    "/run": {
+      "post": {
+        "security": [],
+        "summary": "Run all due feeds (Vercel Cron / external cron entrypoint).",
+        "responses": { "200": { "description": "Array of RunSummary." } }
+      }
+    },
+    "/posts": {
+      "get": {
+        "security": [],
+        "summary": "List posts, filterable by status / feed / q.",
+        "parameters": [
+          { "name": "status", "in": "query", "schema": { "type": "string", "default": "all" } },
+          { "name": "feed_id", "in": "query", "schema": { "type": "integer" } },
+          { "name": "q", "in": "query", "schema": { "type": "string" } },
+          { "name": "limit", "in": "query", "schema": { "type": "integer", "default": 50, "maximum": 100 } },
+          { "name": "offset", "in": "query", "schema": { "type": "integer", "default": 0 } }
+        ],
+        "responses": { "200": { "description": "Posts + next_cursor." } }
+      },
+      "post": {
+        "summary": "Ingest a one-off article URL into the pipeline (idempotent by content-hash).",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["url"],
+                "properties": {
+                  "url": { "type": "string", "format": "uri" },
+                  "category": { "type": "string" },
+                  "publish": { "type": "boolean", "default": false }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": { "description": "Created + processed." },
+          "200": { "description": "Already ingested (idempotent)." }
+        }
+      }
+    },
+    "/posts/{id}": {
+      "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }],
+      "patch": {
+        "summary": "Review action: publish / discard / retry.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["action"],
+                "properties": { "action": { "enum": ["publish", "discard", "retry"] } }
+              }
+            }
+          }
+        },
+        "responses": { "200": { "description": "Action applied." }, "400": { "description": "Unknown action." } }
+      }
+    },
+    "/settings": {
+      "get": { "summary": "Read settings + provider liveness.", "responses": { "200": { "description": "Settings." } } },
+      "put": { "summary": "Update settings (provider, models, media, alerts, thresholds).", "responses": { "200": { "description": "Updated." } } }
+    },
+    "/providers": { "get": { "summary": "Ping every configured gateway; report live/offline + latency.", "security": [], "responses": { "200": { "description": "Status per provider." } } } },
+    "/providers/stats": { "get": { "summary": "Spin delivery stats per provider over a window.", "parameters": [{ "name": "window", "in": "query", "schema": { "type": "string", "default": "24h" } }], "responses": { "200": { "description": "Per-provider success/error/latency." } } } },
+    "/health": { "get": { "security": [], "summary": "Liveness + readiness.", "responses": { "200": { "description": "Healthy." }, "503": { "description": "Degraded." } } } },
+    "/auth": { "post": { "security": [], "summary": "Sign in (sets admin cookie from ADMIN_TOKEN).", "responses": { "200": { "description": "OK." }, "401": { "description": "Bad token." } } } } }
+  }
+

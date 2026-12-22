@@ -1,39 +1,80 @@
 import path from "node:path";
 import fs from "node:fs";
-import { DatabaseSync } from "node:sqlite";
 import { randomUUID } from "node:crypto";
 
-// ─── Single, process-wide SQLite handle (node:sqlite, zero native deps) ───
-// Production deployments should set a stable DATA_DIR; the default lives in
-// the working directory (data/). The app works with a single file DB + WAL
-// for a single node; if you need multi-instance, switch to Postgres via the
-// same interface (db.ts is the only data-access seam).
-const DATA_DIR = process.env.DATA_DIR
+// ─── Single, process-wide SQLite handle ─────────────────────────────────
+// Driver seam: prefer the built-in `node:sqlite` (zero deps) when the runtime
+// has it (Node 22.5+ with flag / 23.4+ / 24+, e.g. self-hosted VPS); fall
+// back to `better-sqlite3` (Vercel functions + native-prebuild, works on any
+// Node Vercel provides). Both expose the same tiny surface we use:
+// exec / prepare().get/.all/.run.
+//
+// Where the DB file lives: an explicit DATA_DIR wins; on Vercel the project
+// directory is read-only, so default to the writable ephemeral /var (state
+// survives across cold starts via the R2 snapshot, not the local file);
+// elsewhere, data/ next to the app.
+export const DATA_DIR = process.env.DATA_DIR
   ? path.resolve(process.env.DATA_DIR)
-  : path.join(process.cwd(), "data");
+  : process.env.VERCEL
+    ? "/var/cc-data"
+    : path.join(process.cwd(), "data");
 fs.mkdirSync(DATA_DIR, { recursive: true });
 
-let _db: DatabaseSync | null = null;
+type DbLike = {
+  exec(sql: string): unknown;
+  prepare(sql: string): {
+    run(...args: unknown[]): { changes: number | bigint; lastInsertRowid: number | bigint };
+    get(...args: unknown[]): unknown;
+    all(...args: unknown[]): unknown[];
+  };
+};
+
+let _db: DbLike | null = null;
 let _dbLock = false;
 
-export function db(): DatabaseSync {
+function openDriver(file: string): DbLike {
+  const { createRequire } = require("node:module") as typeof import("node:module");
+  const r = createRequire(__filename);
+  try {
+    // Built-in driver (Node 22.5+ / 23.4+ / 24+). Resolved at RUNTIME so it
+    // is never bundled: on a Vercel function (Node 22.x) this throws and we
+    // fall through to the native fallback.
+    const mod = r("node:sqlite") as { DatabaseSync?: new (p: string, o?: { open?: boolean }) => DbLike };
+    if (mod.DatabaseSync) {
+      _db = new mod.DatabaseSync(file, { open: true });
+      console.log("[db] driver: node:sqlite");
+      return _db;
+    }
+  } catch { /* older Node: node:sqlite unavailable */ }
+  const BetterSqlite3 = r("better-sqlite3") as { new (p: string): DbLike };
+  _db = new BetterSqlite3(file);
+  console.log("[db] driver: better-sqlite3 fallback");
+  return _db;
+}
+
+export function db(): DbLike {
   if (_db) return _db;
   const file = path.join(DATA_DIR, "cybercurator.db");
-  _db = new DatabaseSync(file, { open: true });
-  _db.exec("PRAGMA journal_mode = WAL;");
-  _db.exec("PRAGMA foreign_keys = ON;");
-  _db.exec("PRAGMA busy_timeout = 5000;");
-  _db.exec("PRAGMA synchronous = NORMAL;");
-  migrate(_db);
+  _db = openDriver(file);
+  _db!.exec("PRAGMA journal_mode = WAL;");
+  _db!.exec("PRAGMA foreign_keys = ON;");
+  _db!.exec("PRAGMA busy_timeout = 5000;");
+  _db!.exec("PRAGMA synchronous = NORMAL;");
+  migrate(_db!);
   _dbLock = true;
   return _db;
+}
+
+/** The live handle, for VACUUM INTO in db-sync (call db() first). */
+export function driver(): DbLike {
+  return db()!;
 }
 
 // ─── Schema ────────────────────────────────────────────────────────────────
 // Migration strategy: idempotent CREATE TABLE IF NOT EXISTS + additive
 // ALTER TABLE ... ADD COLUMN guarded by a migrations table so each column is
 // only added once. This keeps upgrades non-destructive.
-function migrate(database: DatabaseSync) {
+function migrate(database: DbLike) {
   database.exec(`
     CREATE TABLE IF NOT EXISTS schema_migrations (
       id    TEXT PRIMARY KEY,

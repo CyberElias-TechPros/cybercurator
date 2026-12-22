@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { db, now } from "@/lib/db";
 import { isAuthed, err } from "@/lib/api-helpers";
+import { sync as syncDb } from "@/lib/db-sync";
 
 export const dynamic = "force-dynamic";
 
@@ -52,6 +53,7 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
   }
 
   const updated = d.prepare("SELECT * FROM feeds WHERE id = ?").get(id);
+  await syncDb();
   return NextResponse.json(updated);
 }
 
@@ -68,5 +70,6 @@ export async function DELETE(req: Request, ctx: { params: Promise<{ id: string }
 
   // cascade deletes posts + runs
   d.prepare("DELETE FROM feeds WHERE id = ?").run(id);
+  await syncDb();
   return NextResponse.json({ ok: true });
 }

@@ -2,6 +2,7 @@ import { db } from "@/lib/db";
 import { getSettings, type Settings } from "@/lib/settings";
 import { isAuthed, err } from "@/lib/api-helpers";
 import { probeProviders } from "@/engine/probe-providers";
+import { sync as syncDb } from "@/lib/db-sync";
 import { NextResponse } from "next/server";
 
 export const dynamic = "force-dynamic";
@@ -57,6 +58,7 @@ export async function PUT(req: Request) {
 
   const updated = getSettings();
   const providerStatus = await probeProviders();
+  await syncDb();
   return NextResponse.json({ settings: updated, providerStatus });
 }
 
@@ -65,5 +67,6 @@ export async function POST(req: Request) {
   if (!isAuthed(req)) return err(401, "Not authenticated");
   db().exec(`DELETE FROM settings`);
   const s = getSettings();
+  await syncDb();
   return NextResponse.json({ settings: s });
 }

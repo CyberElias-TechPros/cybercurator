@@ -21,7 +21,7 @@ export async function GET() {
     )
     .all() as unknown as PostRow[];
 
-  const base = process.env.NEXT_PUBLIC_BASE_URL ?? "http://localhost:3000";
+  const base = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
 
   const items = posts
     .map((p) => {

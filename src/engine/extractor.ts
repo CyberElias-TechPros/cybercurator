@@ -1,5 +1,6 @@
 import { JSDOM } from "jsdom";
 import { Readability } from "@mozilla/readability";
+import { safeFetch } from "@/lib/ssrf";
 
 export interface ExtractedArticle {
   title: string | null;
@@ -21,13 +22,13 @@ export interface ExtractedArticle {
  */
 export async function extractFullText(url: string, timeoutMs = 25_000): Promise<ExtractedArticle | null> {
   try {
-    const res = await fetch(url, {
+    const res = await safeFetch(url, {
       signal: AbortSignal.timeout(timeoutMs),
       headers: {
         "User-Agent": "Mozilla/5.0 (compatible; CyberCurator fulltext extractor)",
         Accept: "text/html,application/xhtml+xml",
       },
-      redirect: "follow",
+      ssrf: {},
     });
     if (!res.ok) return null;
     const ctype = res.headers.get("content-type") ?? "";

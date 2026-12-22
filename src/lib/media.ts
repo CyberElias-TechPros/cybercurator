@@ -44,9 +44,26 @@ export async function uploadMedia(
 // --- Local --------------------------------------------------------------
 function localPut(bytes: ArrayBuffer, key: string, mime: string) {
   const cleanKey = key.replace(/[^a-zA-Z0-9/_.-]/g, "_");
+  // On a persistent host, write into public/media so Next serves it.
+  // On Vercel the project dir is read-only and /var scratch files are
+  // never served (they vanish on the next cold start) — fail explicitly
+  // so the operator knows to switch media storage to R2.
+  if (process.env.VERCEL) {
+    throw new Error(
+      "Local media storage is not available on Vercel (ephemeral, unserved). " +
+      "Set MEDIA_STORAGE=r2 with R2_ENDPOINT/R2_BUCKET/R2_ACCESS_KEY_ID/R2_SECRET_ACCESS_KEY " +
+      "so media survives cold starts.",
+    );
+  }
   const dest = path.join(process.cwd(), "public", "media", cleanKey);
-  fs.mkdirSync(path.dirname(dest), { recursive: true });
-  fs.writeFileSync(dest, Buffer.from(bytes));
+  try {
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    fs.writeFileSync(dest, Buffer.from(bytes));
+  } catch (e) {
+    throw new Error(
+      `Local media write failed (${(e as Error).message}). Check DATA_DIR/permissions.`,
+    );
+  }
   const keyOnly = cleanKey.includes("/") ? cleanKey.slice(cleanKey.indexOf("/") + 1) : cleanKey;
   const url = `/media/${keyOnly.split("/").join("/")}`;
   return {

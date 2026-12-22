@@ -4,30 +4,36 @@ import { isAuthed, err } from "@/lib/api-helpers";
 
 export const dynamic = "force-dynamic";
 
-// GET /api/posts?status=ready|published|failed|fetched|all&limit=50
+// GET /api/posts?status=ready|published|failed|fetched|all&limit=50&offset=0&feed_id=1&q=keyword
 export async function GET(req: Request) {
   if (!isAuthed(req)) return err(401, "Not authenticated");
   const url = new URL(req.url);
   const status = url.searchParams.get("status") ?? "all";
-  const limit = Math.min(100, parseInt(url.searchParams.get("limit") ?? "50", 10) || 50);
+  const limit = Math.max(1, Math.min(100, parseInt(url.searchParams.get("limit") ?? "50", 10) || 50));
+  const offset = Math.max(0, parseInt(url.searchParams.get("offset") ?? "0", 10) || 0);
+  const feedId = url.searchParams.get("feed_id");
+  const q = url.searchParams.get("q");
   const d = db();
 
-  const where = status === "all" ? "1" : "status = ?";
+  const where: string[] = [];
   const params: (string | number)[] = [];
-  if (status !== "all") params.push(status);
+  if (status !== "all") { where.push("p.status = ?"); params.push(status); }
+  if (feedId) { where.push("p.feed_id = ?"); params.push(parseInt(feedId, 10)); }
+  if (q) { where.push("(p.title LIKE ? OR p.excerpt_text LIKE ?)"); params.push(`%${q}%`, `%${q}%`); }
+  const whereSql = where.length ? where.join(" AND ") : "1";
 
   const rows = d
     .prepare(
       `SELECT p.*, f.name AS feed_name
        FROM posts p
        LEFT JOIN feeds f ON f.id = p.feed_id
-       WHERE ${where}
+       WHERE ${whereSql}
        ORDER BY p.created_at DESC
-       LIMIT ?`
+       LIMIT ? OFFSET ?`
     )
-    .all(...params, limit) as unknown as Record<string, unknown>[];
+    .all(...params, limit, offset) as unknown as Record<string, unknown>[];
 
-  return NextResponse.json(rows);
+  return NextResponse.json({ items: rows, next_cursor: rows.length > 0 ? String(offset + limit) : null });
 }
 
 // POST /api/posts  (admin)  — manually ingest a one-off article by URL.

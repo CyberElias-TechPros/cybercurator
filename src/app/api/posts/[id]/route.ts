@@ -2,6 +2,7 @@ import { db, now } from "@/lib/db";
 import { isAuthed, err } from "@/lib/api-helpers";
 import { slugify, uniqueSlug } from "@/lib/utils";
 import { processPost } from "../../../../engine/pipeline";
+import { sync as syncDb } from "@/lib/db-sync";
 import { NextResponse } from "next/server";
 
 export const dynamic = "force-dynamic";
@@ -25,16 +26,19 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
       const exists = (sl: string) => !!d.prepare("SELECT 1 FROM posts WHERE published_slug = ? AND id != ?").get(sl, id);
       const slug = uniqueSlug(base, exists);
       d.prepare(`UPDATE posts SET published_slug = ?, published_at = ?, status = 'published', updated_at = ? WHERE id = ?`).run(slug, now(), now(), id);
+      await syncDb();
       return NextResponse.json({ ok: true, slug });
     }
     case "discard":
       d.prepare(`UPDATE posts SET status = 'discarded', updated_at = ? WHERE id = ?`).run(now(), id);
+      await syncDb();
       return NextResponse.json({ ok: true });
     case "retry": {
       d.prepare(`UPDATE posts SET status = 'fetched', error = NULL, updated_at = ? WHERE id = ?`).run(now(), id);
       try {
         await processPost(id);
-        const updated = d.prepare("SELECT status, published_slug FROM posts WHERE id = ?").get(id);
+        await syncDb();
+        const updated = d.prepare("SELECT status, published_slug FROM posts WHERE id = ?").get(id) as { status: string; published_slug: string | null };
         return NextResponse.json({ ok: true, ...updated });
       } catch (e) {
         return err(500, (e as Error).message);

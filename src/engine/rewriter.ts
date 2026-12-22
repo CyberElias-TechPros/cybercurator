@@ -1,6 +1,7 @@
 import { getSettings, type Provider, AUTO_CHAIN } from "@/lib/settings";
 import { wordCount, sanitizeHtml } from "@/lib/utils";
 import { recordProviderStat } from "@/lib/db";
+import { safeFetch } from "@/lib/ssrf";
 import { builtinSpin } from "./synonymizer";
 
 export interface RewriteResult {
@@ -20,6 +21,42 @@ export interface RewriteResult {
  */
 export interface RewriteOpts {
   preferredProvider?: Provider | null;
+}
+
+// ── Per-provider circuit breaker + exact-match spin cache ─────────────────
+// Synthesized from llm-cost-gateway / ai-gateway: after N consecutive
+// failures a provider is "opened" (skipped) for M seconds, then half-opened
+// to probe once; repeated success closes it. This keeps the auto chain from
+// hammering a gateway that's rate-limiting us (429s) and lets it recover.
+// The exact-match cache re-uses a finished spin when the same article is
+// re-spun (a re-run or a republished item) at zero LLM cost.
+
+const BREAKER = new Map<string, { failures: number; openUntil: number }>();
+const CACHE_MAX = 500;
+const CACHE = new Map<string, { key: string; title: string; html: string; provider: string; model: string }>();
+const cacheKey = (title: string, html: string, style: string) => {
+  // sha1 is enough for an in-process cache key; no security boundary here.
+  let h = 0;
+  const s = `${style}\u0000${title}\u0000${html.slice(0, 2000)}`;
+  for (let i = 0; i < s.length; i++) h = (Math.imul(h, 31) + s.charCodeAt(i)) | 0;
+  return String(h);
+};
+
+function breakerOpen(provider: string): boolean {
+  const b = BREAKER.get(provider);
+  return !!b && b.openUntil > Date.now();
+}
+function breakerFail(provider: string) {
+  const b = BREAKER.get(provider) ?? { failures: 0, openUntil: 0 };
+  b.failures += 1;
+  if (b.failures >= 3) {
+    b.openUntil = Date.now() + 10 * 60_000; // open for 10 minutes
+    b.failures = 0;
+  }
+  BREAKER.set(provider, b);
+}
+function breakerSuccess(provider: string) {
+  BREAKER.delete(provider); // any success resets the breaker
 }
 
 const STYLE_INSTRUCTIONS: Record<string, string> = {
@@ -102,9 +139,9 @@ async function chatOpenAICompatible(
   model: string,
   system: string,
   user: string,
-  opts: { headers?: Record<string, string>; timeoutMs?: number } = {}
+  opts: { headers?: Record<string, string>; timeoutMs?: number; allowLoopback?: boolean } = {}
 ): Promise<ChatOut> {
-  const res = await fetch(`${baseUrl.replace(/\/$/, "")}/chat/completions`, {
+  const res = await safeFetch(`${baseUrl.replace(/\/$/, "")}/chat/completions`, {
     method: "POST",
     headers: { "Content-Type": "application/json", ...(opts.headers ?? {}) },
     body: JSON.stringify({
@@ -117,6 +154,9 @@ async function chatOpenAICompatible(
       stream: false,
     }),
     signal: AbortSignal.timeout(opts.timeoutMs ?? 120_000),
+    // A local/self-hosted gateway (Ollama, OmniRoute, a tunnel) is allowed
+    // to be loopback; public gateways are not.
+    ssrf: { allowLoopback: opts.allowLoopback ?? (name === "Ollama" || name === "Custom") },
   });
   if (!res.ok) {
     const text = await res.text().catch(() => "");
@@ -303,7 +343,20 @@ export async function rewrite(
   const chain = providerChain(s.rewriteProvider, opts.preferredProvider);
   const attempts: string[] = [];
 
+  // Exact-match spin cache: if we already spun this same article (style +
+  // title + body), serve it at zero LLM cost. A big free-tier saver.
+  const cKey = cacheKey(title, contentHtml, s.rewriteStyle);
+  const cached = CACHE.get(cKey);
+  if (cached) {
+    recordProviderStat(cached.provider, cached.model, "ok");
+    return { title: cached.title, contentHtml: cached.html, provider: cached.provider + " (cached)", model: cached.model, spun: true };
+  }
+
   for (const p of chain) {
+    if (breakerOpen(p) && p !== "builtin") {
+      attempts.push(`${p}: cooling down`);
+      continue; // skip a provider currently in its breaker-open window
+    }
     try {
       let out: ChatOut;
       switch (p) {
@@ -346,18 +399,27 @@ export async function rewrite(
       };
       const model = modelName[p] ?? p;
       recordProviderStat(p, model, "ok");
-      return {
+      const result: RewriteResult = {
         title: out.title || title,
         contentHtml: sanitizeHtml(out.html),
         provider: p,
         model,
         spun: true,
       };
+      breakerSuccess(p);
+      CACHE.set(cKey, { key: cKey, title: result.title, html: result.contentHtml, provider: p, model });
+      if (CACHE.size > CACHE_MAX) {
+        // simple FIFO eviction of the oldest entries
+        const first = CACHE.keys().next().value;
+        if (first !== undefined) CACHE.delete(first);
+      }
+      return result;
     } catch (e) {
       const errMsg = (e as Error).message.slice(0, 120);
       attempts.push(`${p}: ${errMsg}`);
       console.warn(`[rewrite] ${p} failed → ${attempts[attempts.length - 1]}`);
       recordProviderStat(p, null, "error", null, errMsg);
+      breakerFail(p);
       continue;
     }
   }

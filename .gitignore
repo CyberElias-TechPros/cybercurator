@@ -18,6 +18,17 @@ public/media/
 # Build artifacts & logs
 *.tsbuildinfo
 *.log
+build-out.txt
+start-out.txt
+
+# D1 scratch / migration exports (local tooling)
+.d1-chunks/
+.d1-seed.sql
+.d1-seed-remote.sql
+.d1-schema.sql
+
+# Wrangler local cache
+.wrangler/
 
 # OS
 .DS_Store

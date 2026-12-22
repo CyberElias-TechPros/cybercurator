@@ -1,12 +1,14 @@
 export async function register() {
   if (process.env.NEXT_RUNTIME === "nodejs") {
-    if (process.env.SCHEDULER_DISABLED !== "1") {
-      // Guard against HMR double-start in dev
+    // Serverless: restore the DB snapshot from R2 before anything opens SQLite.
+    const { ensureDbReady } = await import("./lib/db-sync");
+    await ensureDbReady();
+    // Only start the in-process scheduler if explicitly requested.
+    // Default to 'external' for Vercel/Serverless environments.
+    if (process.env.SCHEDULER_MODE === "in-process") {
       const g = globalThis as { __ccScheduler?: unknown };
       if (!g.__ccScheduler) {
         g.__ccScheduler = true;
-        // Use a relative import so the production bundle includes the module.
-        // (Path aliases in dynamic import() are not always bundled correctly.)
         const { startScheduler } = await import("./engine/scheduler");
         startScheduler();
       }
