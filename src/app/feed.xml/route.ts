@@ -43,11 +43,11 @@ export async function GET() {
   const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
   <channel>
-    <title>CyberCurator — Curated, Spun, Fresh</title>
+    <title>APK Vault — Free Android APKs &amp; Games</title>
     <link>${base}</link>
-    <description>A curation engine that pulls the freshest stories, rewrites them with AI, and publishes them to a beautiful blog.</description>
+    <description>Download free Android APKs, mods and games — plus the freshest app and mobile-gaming stories, curated from top feeds, rewritten clean, and published daily.</description>
     <language>en</language>
-    <generator>CyberCurator</generator>
+    <generator>APK Vault</generator>
 ${items}
   </channel>
 </rss>

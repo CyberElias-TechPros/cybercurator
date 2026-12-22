@@ -45,11 +45,11 @@ export function Header({
       {/* Wordmark bar */}
       <div className="sticky top-0 z-40 border-b border-[var(--border)] bg-[var(--bg)]">
         <div className="mx-auto flex max-w-[1280px] flex-wrap items-center gap-x-4 gap-y-3 px-4 py-3 sm:px-6 lg:flex-nowrap lg:px-8">
-          <Link href="/" className="flex items-center gap-2.5" aria-label="CyberCurator home">
+          <Link href="/" className="flex items-center gap-2.5" aria-label="APK Vault home">
             <span className="font-display text-[27px] font-bold uppercase leading-none tracking-[0.01em]">
-              Cyber<span className="text-[var(--accent)]">Curator</span>
+              APK<span className="text-[var(--accent)]">Vault</span>
             </span>
-            <span className="pill pill-mint hidden min-[420px]:inline-flex">Feed Engine</span>
+            <span className="pill pill-mint hidden min-[420px]:inline-flex">Free APKs &amp; Games</span>
           </Link>
 
           <form
@@ -61,8 +61,8 @@ export function Header({
             <input
               type="search"
               name="q"
-              placeholder="Search stories, sources, or topics…"
-              aria-label="Search stories"
+              placeholder="Search apps, games & stories…"
+              aria-label="Search apps, games and stories"
               className="min-w-0 flex-1 bg-transparent px-4 py-2 text-sm outline-none placeholder:text-[var(--text-faint)]"
             />
             <button

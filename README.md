@@ -1,6 +1,6 @@
-# CyberCurator
+# APK Vault
 
-A state-of-the-art **RSS curation engine + blog**, rebuilt from the CyberSyn (CyberSEO Lite) WordPress plugin concepts. Pull feeds, extract full text, spin/rewrite with free AI, localize media to R2 (or local), and publish to a beautiful Next.js blog.
+**APK Vault** (formerly CyberCurator) — an **RSS curation engine + app/game blog**, rebuilt from the CyberSyn (CyberSEO Lite) WordPress plugin concepts. Pull feeds, extract full text, spin/rewrite with free AI, localize media to R2 (or local), and publish to a beautiful Next.js blog.
 
 ## What it does
 
