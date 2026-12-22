@@ -110,7 +110,7 @@ You can pin a single provider instead of `auto` via `REWRITE_PROVIDER=kilo` (or 
 ## Deployment
 
 - **Self-hosted (Node 24+)** — the in-process scheduler runs automatically. Mount `DATA_DIR` on a persistent volume so the SQLite DB and local media survive restarts/redeploys.
-- **Vercel / serverless** — schedule externally: `.github/workflows/scheduler.yml` POSTs hourly to `/api/run` with Bearer `ADMIN_TOKEN` (set both as GitHub Actions secrets). Vercel Cron is *not* used — the Hobby plan allows only one cron run per day, which is useless for curation (this limitation also rejects deployments whose `vercel.json` declares sub-daily crons). On a Pro plan you may add a `crons` entry to `vercel.json` hitting `GET /api/run` and set `CRON_SECRET`; the route accepts it. `/api/run` is authenticated either way: unauthenticated calls are rejected. Serverless filesystems are ephemeral, so persistence uses Cloudflare R2: set `MEDIA_STORAGE=r2` for media and let DB snapshot sync (`db-sync.ts`) keep the SQLite file in R2 (`DB_SNAPSHOT_KEY`, keep it in a private prefix/bucket — the snapshot contains your whole database). There is no Postgres backend; SQLite + R2 snapshots are the storage story.
+- **Vercel / serverless** — schedule externally: `.github/workflows/scheduler.yml` POSTs hourly to `/api/run` with Bearer `ADMIN_TOKEN` (set both as GitHub Actions secrets). `/api/run` is authenticated: unauthenticated calls are rejected. Serverless filesystems are ephemeral, so persistence uses Cloudflare R2: set `MEDIA_STORAGE=r2` for media and let DB snapshot sync (`db-sync.ts`) keep the SQLite file in R2 (`DB_SNAPSHOT_KEY`, keep it in a private prefix/bucket — the snapshot contains your whole database). There is no Postgres backend; SQLite + R2 snapshots are the storage story.
 - **Local AI when hosted** — a provider base URL is just an HTTP target. To use Ollama/OmniRoute/FreeLLM on your own machine, expose it with a tunnel (Cloudflare Tunnel, ngrok, Tailscale) and set that public URL as `CUSTOM_LLM_BASE_URL` (or pin a feed to the `custom` provider). A plain `localhost` only works when the gateway runs on the same host as the app.
 
 ## User stories
@@ -128,7 +128,7 @@ You can pin a single provider instead of `auto` via `REWRITE_PROVIDER=kilo` (or 
 | **Operator** reviews spun posts before they go live | `/admin/posts` queue with original-vs-spun preview + publish/discard/retry |
 | **Operator** auto-publishes trusted feeds | settings → *Auto-publish* |
 | **Operator** ingests a story not in any feed | dashboard → *Ingest a story by URL* (`POST /api/posts`) |
-| **Operator** schedules pulls | in-process scheduler (self-hosted, `SCHEDULER_MODE=in-process`) or GitHub Actions hourly (`POST /api/run`, Bearer `ADMIN_TOKEN`) — Vercel Cron needs Pro (Hobby: 1/day) |
+| **Operator** schedules pulls | in-process scheduler (self-hosted, `SCHEDULER_MODE=in-process`) or GitHub Actions hourly (`POST /api/run`, Bearer `ADMIN_TOKEN`) |
 
 ## Production checklist
 

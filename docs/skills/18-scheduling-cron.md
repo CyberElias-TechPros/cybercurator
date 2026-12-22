@@ -12,7 +12,7 @@ missed catch-ups — even across restarts.
 - `openclaw` cron catch-up ADR — replay missed slots **once**, bounded
   look-back, log "fired late by Ns"
 - `bullmq` / `agenda` — durable job stores, cron expressions
-- `vercel.json` crons — host-level cron for the `POST /api/run` path
+- external cron → `POST /api/run` (host-level; e.g. GitHub Actions)
 
 ## Harmonized techniques
 1. **Monotonic, self-correcting tick.** A `setTimeout` loop that recomputes
@@ -26,8 +26,8 @@ missed catch-ups — even across restarts.
    "fired late by Ns".
 4. **Sequential per tick, isolated errors.** Run due feeds one at a time; a
    failure in one never blocks the next.
-5. **Host-level fallback.** `POST /api/run` (Vercel Cron / external cron)
-   when the in-process scheduler is disabled.
+5. **Host-level fallback.** `POST /api/run` (external cron, e.g.
+   GitHub Actions) when the in-process scheduler is disabled.
 
 ## CyberCurator: apply
 - Due-based intervals + sequential isolation + `POST /api/run` are in

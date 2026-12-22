@@ -1,8 +1,7 @@
 name: Scheduler (Cron)
 
 # External scheduler: POSTs hourly to /api/run with the admin bearer
-# token. (Vercel Cron isn't used — Hobby allows only 1 run/day.) Note
-# GitHub-hosted cron is best-effort and can be delayed.
+# token. Note GitHub-hosted cron is best-effort and can be delayed.
 on:
   schedule:
     - cron: '0 * * * *'

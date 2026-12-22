@@ -8,7 +8,7 @@ const spec = {
   "info": {
     "title": "CyberCurator API",
     "version": "1.0.0",
-    "description": "Curation engine + blog management API. Public: GET /health and GET /feeds (minimal fields). Everything else requires admin auth: a signed session cookie (POST /auth with ADMIN_TOKEN) or an Authorization: Bearer <ADMIN_TOKEN> header. GET /run additionally accepts Bearer <CRON_SECRET> for Vercel Cron."
+    "description": "Curation engine + blog management API. Public: GET /health and GET /feeds (minimal fields). Everything else requires admin auth: a signed session cookie (POST /auth with ADMIN_TOKEN) or an Authorization: Bearer <ADMIN_TOKEN> header. POST /run runs all due feeds (or one feed with {feedId})."
   },
   "servers": [
     {
@@ -21,11 +21,6 @@ const spec = {
         "type": "http",
         "scheme": "bearer",
         "description": "ADMIN_TOKEN"
-      },
-      "cronBearer": {
-        "type": "http",
-        "scheme": "bearer",
-        "description": "CRON_SECRET (Vercel Cron)"
       },
       "adminCookie": {
         "type": "apiKey",
@@ -144,25 +139,6 @@ const spec = {
       }
     },
     "/run": {
-      "get": {
-        "summary": "Run all due feeds (Vercel Cron via CRON_SECRET, or admin)",
-        "security": [
-          {
-            "cronBearer": []
-          },
-          {
-            "adminBearer": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Run summaries"
-          },
-          "401": {
-            "description": "Authentication required"
-          }
-        }
-      },
       "post": {
         "summary": "Run one feed {feedId} or all due feeds (admin)",
         "responses": {
@@ -172,7 +148,15 @@ const spec = {
           "401": {
             "description": "Authentication required"
           }
-        }
+        },
+        "security": [
+          {
+            "adminBearer": []
+          },
+          {
+            "adminCookie": []
+          }
+        ]
       }
     },
     "/posts": {
