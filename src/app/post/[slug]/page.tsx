@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { headers } from "next/headers";
 import { db, type PostRow } from "@/lib/db";
 import { getSettings } from "@/lib/settings";
-import { sanitizeHtml, siteBaseUrl, stringifyJsonLd } from "@/lib/utils";
+import { sanitizeHtml, siteBaseUrl, stringifyJsonLd, isBotUserAgent } from "@/lib/utils";
 import { Header } from "@/components/Header";
 import { Footer } from "@/components/Footer";
 import { categoryPillClass, monogram } from "@/components/PostCard";
@@ -153,6 +154,17 @@ export default async function PostPage({ params }: { params: Promise<Params> }) 
     .prepare("SELECT * FROM posts WHERE status = 'published' AND published_slug = ?")
     .get(slug) as unknown as PostRow | undefined;
   if (!post) notFound();
+
+  // View counter (drives "Most read" + sort=popular). UA sniff only — no
+  // cookies, IPs, or fingerprinting; obvious crawlers don't inflate it.
+  const ua = (await headers()).get("user-agent") ?? "";
+  if (!isBotUserAgent(ua)) {
+    try {
+      d.prepare("UPDATE posts SET view_count = COALESCE(view_count, 0) + 1 WHERE id = ?").run(post.id);
+    } catch {
+      // best-effort counter: never break the read path
+    }
+  }
 
   const feed = d.prepare("SELECT name FROM feeds WHERE id = ?").get(post.feed_id) as
     | unknown as { name: string }

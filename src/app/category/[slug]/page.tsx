@@ -4,6 +4,7 @@ import { PostCard, categoryPillClass } from "@/components/PostCard";
 import { Header } from "@/components/Header";
 import { Footer } from "@/components/Footer";
 import Link from "next/link";
+import { siteBaseUrl, stringifyJsonLd } from "@/lib/utils";
 import type { Metadata } from "next";
 
 export const dynamic = "force-dynamic";
@@ -108,6 +109,19 @@ export default async function CategoryPage({
   return (
     <>
       <Header statusRight={`Index · ${totalInCategory.toLocaleString()} stories · ${current}`} />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: stringifyJsonLd({
+            "@context": "https://schema.org",
+            "@type": "BreadcrumbList",
+            itemListElement: [
+              { "@type": "ListItem", position: 1, name: "Home", item: `${siteBaseUrl()}/` },
+              { "@type": "ListItem", position: 2, name: current, item: `${siteBaseUrl()}/category/${slug}` },
+            ],
+          }),
+        }}
+      />
       <main id="main-content" className="mx-auto max-w-[1280px] px-4 pb-4 pt-10 sm:px-6 lg:px-8">
         <p className="mono-label">
           <Link href="/" className="transition hover:text-[var(--accent)]">Home</Link>

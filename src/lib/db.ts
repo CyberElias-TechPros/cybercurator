@@ -137,6 +137,7 @@ function migrate(database: DbLike) {
       read_minutes   INTEGER,
       published_slug TEXT UNIQUE,
       published_at   INTEGER,
+      view_count     INTEGER NOT NULL DEFAULT 0,
       error          TEXT,
       created_at     INTEGER NOT NULL,
       updated_at     INTEGER NOT NULL,
@@ -198,6 +199,22 @@ function migrate(database: DbLike) {
   addFeedColumn("v2_feed_preferred_provider", "preferred_provider", "ALTER TABLE feeds ADD COLUMN preferred_provider TEXT;");
   addFeedColumn("v3_feed_lock_at", "locked_at", "ALTER TABLE feeds ADD COLUMN locked_at INTEGER;");
   addFeedColumn("v3_feed_lock_by", "locked_by", "ALTER TABLE feeds ADD COLUMN locked_by TEXT;");
+
+  const postColumns = new Set(
+    (database.prepare("PRAGMA table_info(posts)").all() as { name: string }[]).map((r) => r.name)
+  );
+  const addPostColumn = (id: string, column: string, sql: string) => {
+    if (applied.has(id) || postColumns.has(column)) return;
+    try {
+      database.exec(sql);
+      database.prepare("INSERT INTO schema_migrations (id, applied_at) VALUES (?, ?)").run(id, Date.now());
+      postColumns.add(column);
+    } catch (e) {
+      console.warn(`[db] migration ${id} skipped: ${(e as Error).message}`);
+    }
+  };
+  addPostColumn("v4_post_view_count", "view_count", "ALTER TABLE posts ADD COLUMN view_count INTEGER NOT NULL DEFAULT 0;");
+  database.exec(`CREATE INDEX IF NOT EXISTS idx_posts_views ON posts(status, view_count DESC);`);
 }
 
 // ─── Convenience row types ────────────────────────────────────────────────
@@ -236,6 +253,7 @@ export interface PostRow {
   read_minutes: number | null;
   published_slug: string | null;
   published_at: number | null;
+  view_count: number;
   error: string | null;
   created_at: number;
   updated_at: number;

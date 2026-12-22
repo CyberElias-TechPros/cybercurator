@@ -1,5 +1,6 @@
 import RssParser from "rss-parser";
 import { readResponseTextCapped, safeFetch } from "@/lib/ssrf";
+import { findFeedLink, looksLikeHtml } from "@/lib/utils";
 
 export interface FeedItem {
   guid: string;
@@ -61,7 +62,7 @@ function pickImageUrl(item: RssItem): string | null {
  * fetch fixes both, and lets us really retry with a browser-like UA when a
  * publisher blocks the default one.
  */
-export async function fetchFeed(url: string): Promise<{ feed: RssFeed; items: FeedItem[] }> {
+export async function fetchFeed(url: string, depth = 0): Promise<{ feed: RssFeed; items: FeedItem[] }> {
   const userAgents = [
     "CyberCurator/1.0 (+blog curation engine)",
     "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)",
@@ -81,6 +82,21 @@ export async function fetchFeed(url: string): Promise<{ feed: RssFeed; items: Fe
       });
       if (!res.ok) throw new Error(`Feed fetch failed: HTTP ${res.status}`);
       const xml = await readResponseTextCapped(res, 5_000_000);
+      // Autodiscovery: a homepage URL pasted into the admin panel returns
+      // HTML whose <link rel="alternate"> points at the real feed. Follow
+      // it exactly once, through the same SSRF-guarded fetcher.
+      if (depth === 0 && looksLikeHtml(xml)) {
+        const discovered = findFeedLink(xml);
+        if (discovered) {
+          let resolved: string | null = null;
+          try {
+            resolved = new URL(discovered, url).href;
+          } catch {
+            resolved = null;
+          }
+          if (resolved && resolved !== url) return fetchFeed(resolved, depth + 1);
+        }
+      }
       const feed = (await parser.parseString(xml)) as RssFeed;
       const items: FeedItem[] = [];
 
