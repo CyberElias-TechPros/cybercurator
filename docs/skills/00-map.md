@@ -42,6 +42,8 @@ Legend: [A]=architecture, [S]=security, [Q]=quality/ops, [X]=domain, [F]=fronten
 | 22 | **Release / versioning** [Q] | SemVer, changelog, migration safety |
 | 23 | **Localization / i18n** [F] | Multi-language feeds, RTL, number/date |
 | 24 | **Notification / alerting** [Q] | Telegram/webhook/Slack, dedupe, quiet hours |
+| 25 | **Expert skills matrix (app audit)** [A] | 32-skill inventory, gap analysis, story-ordered backlog (`25-expert-skills-matrix.md`) |
+| 26 | **Universal coverage framework + maturity scoring** [A] | Discovery engine, anti-partial protocol, completeness matrix, 0–5 scores + release blockers (`26-universal-coverage-framework.md`) |
 
 Each row becomes one file: `docs/skills/<NN>-<slug>.md`, containing:
 purpose, the 10+ reference repos consulted, the harmonized techniques,

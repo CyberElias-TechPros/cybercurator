@@ -19,10 +19,11 @@ const COLS: { title: string; links: { label: string; href: string }[] }[] = [
     ],
   },
   {
-    title: "How it works",
+    title: "About",
     links: [
       { label: "Why APK Vault", href: "/#why-apk-vault" },
-      { label: "Source attribution", href: "/#how-it-works" },
+      { label: "Privacy policy", href: "/privacy" },
+      { label: "Terms of use", href: "/terms" },
     ],
   },
 ];
