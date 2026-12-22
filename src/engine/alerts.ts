@@ -42,7 +42,7 @@ function formatMessage(ctx: AlertContext): string {
   const ts = new Date().toISOString();
   const title = escapeTelegramHtml(ctx.title);
   const detail = ctx.detail ? `\n${escapeTelegramHtml(ctx.detail)}` : "";
-  return `[CyberCurator] ${title} (${ts})${detail}`;
+  return `[APK Vault] ${title} (${ts})${detail}`;
 }
 
 /** Only http(s) webhook URLs may be used; anything else is ignored. */

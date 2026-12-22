@@ -30,6 +30,15 @@ const PROVIDER_OPTIONS = [
   { value: "builtin", label: "Builtin (no AI)" },
 ];
 
+const STARTER_FEEDS = [
+  { name: "9to5Google", url: "https://9to5google.com/feed", category: "Apps" },
+  { name: "Android Police", url: "https://www.androidpolice.com/feed/", category: "Apps" },
+  { name: "Android Authority", url: "https://www.androidauthority.com/feed", category: "Apps" },
+  { name: "XDA Developers", url: "https://www.xda-developers.com/feed", category: "Tech" },
+  { name: "TouchArcade", url: "https://toucharcade.com/feed", category: "Games" },
+  { name: "Nintendo Life", url: "https://www.nintendolife.com/feed", category: "Games" },
+];
+
 /**
  * Client-side portion of the feeds admin page: the add-feed form and the
  * per-feed preferred-provider picker (a server component can't use useState).
@@ -42,6 +51,7 @@ export function FeedsClient({ feeds }: { feeds: FeedItem[] }) {
       <div className="mb-6">
         <AddFeedForm categories={categories} />
       </div>
+      <StarterFeeds />
 
       <div className="glass divide-y divide-[var(--border)]">
         {feeds.length === 0 && (
@@ -90,6 +100,43 @@ export function FeedsClient({ feeds }: { feeds: FeedItem[] }) {
   );
 }
 
+function StarterFeeds() {
+  const [adding, setAdding] = useState<string | null>(null);
+  const add = async (f: (typeof STARTER_FEEDS)[number]) => {
+    setAdding(f.url);
+    try {
+      await fetch("/api/feeds", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(f),
+      });
+      window.location.reload();
+    } catch {
+      setAdding(null);
+    }
+  };
+  return (
+    <div className="mb-6">
+      <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-[var(--text-dim)]">
+        Starter feeds — one-click add
+      </p>
+      <div className="flex flex-wrap gap-2">
+        {STARTER_FEEDS.map((f) => (
+          <button
+            key={f.url}
+            type="button"
+            disabled={adding !== null}
+            onClick={() => add(f)}
+            className="btn btn-outline btn-sm"
+          >
+            {adding === f.url ? "Adding…" : `+ ${f.name}`}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function AddFeedForm({ categories }: { categories: string[] }) {
   const [preferred, setPreferred] = useState("");
   return (
@@ -100,6 +147,12 @@ function AddFeedForm({ categories }: { categories: string[] }) {
         required
         placeholder="https://example.com/feed.xml"
         className="w-56 rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm outline-none focus:border-[var(--accent)]"
+      />
+      <input
+        type="text"
+        name="name"
+        placeholder="Name (optional)"
+        className="w-40 rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm outline-none focus:border-[var(--accent)]"
       />
       <input
         type="text"

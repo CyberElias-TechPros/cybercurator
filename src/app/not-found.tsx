@@ -6,7 +6,7 @@ export default function NotFound() {
   return (
     <>
       <Header statusLeft="Curation engine live" statusRight="Error · 404" />
-      <main className="mx-auto grid max-w-[1280px] place-items-center px-4 py-20 sm:px-6 lg:px-8">
+      <main id="main-content" className="mx-auto grid max-w-[1280px] place-items-center px-4 py-20 sm:px-6 lg:px-8">
         <div className="text-center">
           <p className="pill pill-rose mx-auto">Error · Not found</p>
           <p className="font-display mt-4 text-[clamp(4.5rem,14vw,8.5rem)] font-bold leading-none text-[var(--accent)]">404</p>

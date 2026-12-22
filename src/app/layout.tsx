@@ -12,15 +12,16 @@ import "@fontsource/ibm-plex-mono/400.css";
 import "@fontsource/ibm-plex-mono/500.css";
 import "./globals.css";
 
-const SITE_NAME = "CyberCurator";
+const SITE_NAME = "APK Vault";
 const SITE_DESCRIPTION =
-  "A curation engine that pulls the freshest stories from RSS feeds, rewrites them with AI, and publishes them as a clean, readable blog.";
+  "Download free Android APKs, mods and games — plus the freshest app and mobile-gaming stories, curated from top feeds, rewritten clean, and published daily.";
+const SITE_TAGLINE = "Free Android APKs & Games";
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteBaseUrl()),
   title: {
-    default: `${SITE_NAME} — Curated, Spun, Fresh`,
-    template: `%s · ${SITE_NAME}`,
+    default: `${SITE_NAME} — ${SITE_TAGLINE}`,
+    template: `%s | ${SITE_NAME}`,
   },
   description: SITE_DESCRIPTION,
   applicationName: SITE_NAME,
@@ -34,15 +35,14 @@ export const metadata: Metadata = {
   openGraph: {
     type: "website",
     siteName: SITE_NAME,
-    title: `${SITE_NAME} — Curated, Spun, Fresh`,
+    title: `${SITE_NAME} — ${SITE_TAGLINE}`,
     description: SITE_DESCRIPTION,
     locale: "en_US",
   },
   twitter: {
     card: "summary_large_image",
-    title: `${SITE_NAME} — Curated, Spun, Fresh`,
+    title: `${SITE_NAME} — ${SITE_TAGLINE}`,
     description: SITE_DESCRIPTION,
-    creator: "@" + SITE_NAME.replace(/\s+/g, ""),
   },
   robots: {
     index: true,
@@ -86,7 +86,7 @@ export const siteJsonLd = {
       "@id": `${SITE_URL}/#website`,
       url: `${SITE_URL}/`,
       name: SITE_NAME,
-      alternateName: "Cyber Curator",
+      alternateName: ["APKVault", "CyberCurator"],
       publisher: { "@id": `${SITE_URL}/#org` },
       potentialAction: {
         "@type": "SearchAction",
@@ -126,6 +126,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         />
       </head>
       <body>
+        <a href="#main-content" className="skip-link">Skip to content</a>
         {children}
       </body>
     </html>

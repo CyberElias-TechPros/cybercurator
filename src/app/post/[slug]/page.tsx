@@ -55,7 +55,7 @@ export async function generateMetadata({ params }: { params: Promise<Params> }):
     },
     openGraph: {
       type: "article",
-      siteName: "CyberCurator",
+      siteName: "APK Vault",
       title: post.title,
       description: ogDesc,
       images: ogImage ? [{ url: ogImage, alt: post.title }] : undefined,
@@ -124,10 +124,10 @@ function postJsonLd(post: PostRow, s: ReturnType<typeof getSettings>): object {
         datePublished: post.published_at ? new Date(post.published_at).toISOString() : undefined,
         dateModified: new Date(post.updated_at).toISOString(),
         image: ogImage ? [ogImage] : undefined,
-        author: { "@type": "Organization", name: "CyberCurator", url: absFor("/") },
+        author: { "@type": "Organization", name: "APK Vault", url: absFor("/") },
         publisher: {
           "@type": "Organization",
-          name: "CyberCurator",
+          name: "APK Vault",
           logo: { "@type": "ImageObject", url: absFor("/icon.svg") },
         },
         about: post.category ? [{ "@type": "Thing", name: post.category }] : undefined,
@@ -185,7 +185,7 @@ export default async function PostPage({ params }: { params: Promise<Params> }) 
       <Header statusRight={`Story · ${post.published_slug ?? post.id}`} />
       <ReadingProgress />
 
-      <main className="mx-auto max-w-[1280px] px-4 pb-4 sm:px-6 lg:px-8">
+      <main id="main-content" className="mx-auto max-w-[1280px] px-4 pb-4 sm:px-6 lg:px-8">
         <p className="mono-label pt-8">
           <a href="/" className="transition hover:text-[var(--accent)]">Home</a>
           {post.category && categoryHref && (

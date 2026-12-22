@@ -2,9 +2,9 @@ import { db } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
 
-const SITE_TITLE = "CyberCurator";
+const SITE_TITLE = "APK Vault";
 const SITE_DESCRIPTION =
-  "A curation engine that pulls the freshest stories from RSS feeds, rewrites them with AI, and publishes them as a clean, readable blog.";
+  "Download free Android APKs, mods and games — plus the freshest app and mobile-gaming stories, curated from top feeds, rewritten clean, and published daily.";
 
 /**
  * llms.txt — a plain-text, LLM-friendly index of the site (the emerging

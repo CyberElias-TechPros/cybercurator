@@ -214,7 +214,7 @@ export default async function Home({
         </section>
       )}
 
-      <main className="mx-auto max-w-[1280px] px-4 sm:px-6 lg:px-8">
+      <main id="main-content" className="mx-auto max-w-[1280px] px-4 sm:px-6 lg:px-8">
         <div className="grid gap-10 py-10 lg:grid-cols-[minmax(0,1fr)_330px]">
           {/* Main column */}
           <div className="min-w-0">

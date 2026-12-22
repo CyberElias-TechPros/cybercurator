@@ -35,11 +35,11 @@ export function Footer() {
         <div className="grid gap-10 sm:grid-cols-2 lg:grid-cols-5">
           <div className="lg:col-span-2">
             <p className="font-display text-2xl font-bold uppercase leading-none">
-              Cyber<span className="text-[var(--accent)]">Curator</span>
+              APK<span className="text-[var(--accent)]">Vault</span>
             </p>
             <p className="mt-3 max-w-xs text-sm leading-relaxed text-[var(--text-dim)]">
-              An automated curation engine: stories are pulled from tracked feeds, rewritten,
-              and published with full source credit.
+              Free Android APKs, mods and games — plus app and gaming stories pulled from
+              tracked feeds, rewritten clean, and published with full source credit.
             </p>
             <p className="mono-label mt-4 flex items-center gap-2">
               <span className="pulse-dot" aria-hidden="true" /> Engine operational
@@ -61,7 +61,7 @@ export function Footer() {
           ))}
         </div>
         <div className="mt-10 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border)] pt-4">
-          <p className="mono-label">© 2025–{year} CyberCurator · Curated automatically, credited always</p>
+          <p className="mono-label">© 2025–{year} APK Vault · Free Android APKs &amp; Games — credited always</p>
           <p className="mono-label !text-[var(--accent)]">Verified curation pipeline</p>
         </div>
       </div>

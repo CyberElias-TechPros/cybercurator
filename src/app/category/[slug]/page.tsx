@@ -77,7 +77,7 @@ export default async function CategoryPage({
   return (
     <>
       <Header statusRight={`Index · ${totalInCategory.toLocaleString()} stories · ${current}`} />
-      <main className="mx-auto max-w-[1280px] px-4 pb-4 pt-10 sm:px-6 lg:px-8">
+      <main id="main-content" className="mx-auto max-w-[1280px] px-4 pb-4 pt-10 sm:px-6 lg:px-8">
         <p className="mono-label">
           <Link href="/" className="transition hover:text-[var(--accent)]">Home</Link>
           <span className="mx-1.5 text-[var(--text-faint)]">/</span>

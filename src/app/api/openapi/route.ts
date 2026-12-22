@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 const spec = {
   "openapi": "3.1.0",
   "info": {
-    "title": "CyberCurator API",
+    "title": "APK Vault API",
     "version": "1.0.0",
     "description": "Curation engine + blog management API. Public: GET /health and GET /feeds (minimal fields). Everything else requires admin auth: a signed session cookie (POST /auth with ADMIN_TOKEN) or an Authorization: Bearer <ADMIN_TOKEN> header. POST /run runs all due feeds (or one feed with {feedId})."
   },
