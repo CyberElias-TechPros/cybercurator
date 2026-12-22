@@ -1,0 +1,61 @@
+name: E2E (Playwright + a11y)
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  e2e:
+    name: E2E smoke + axe a11y
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      DATA_DIR: .e2e-data
+      ADMIN_TOKEN: e2e-ci-token
+      NEXT_PUBLIC_SITE_URL: http://127.0.0.1:3100
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Install Playwright chromium
+        run: npx playwright install --with-deps chromium chromium-headless-shell
+
+      - name: Build
+        run: npm run build
+
+      - name: Run e2e + a11y
+        run: |
+          set +e
+          npx playwright test 2>&1 | tee /tmp/pw.log
+          rc=${PIPESTATUS[0]}
+          {
+            echo "### Playwright exit code: $rc"
+            echo '```text'
+            tail -n 250 /tmp/pw.log
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          grep -A4 -E "Error:" /tmp/pw.log | head -50 > /tmp/pw-errors.txt
+          {
+            grep -E "[0-9]+ (passed|failed|flaky|skipped)" /tmp/pw.log | tail -3
+            echo "--- failed tests ---"
+            grep "✘" /tmp/pw.log
+          } > /tmp/pw-list.txt
+          for f in errors list; do
+            enc=$(sed 's/%/%25/g' /tmp/pw-$f.txt | sed ':a;N;$!ba;s/\n/%0A/g')
+            echo "::error title=Playwright $f excerpt::$enc"
+          done
+          exit $rc
+
+      - name: Upload report on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: playwright-report/
+          retention-days: 7

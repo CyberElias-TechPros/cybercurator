@@ -84,13 +84,15 @@ npx tsx scripts/seed-demo.ts    # seed a demo feed + run one spin
 
 - Unit (`node --test`, `npm test`) for pure logic in `src/lib/utils.ts`:
   sanitisation, slugify, feed autodiscovery, UA policy, settings parsing.
-- E2E (Playwright), integration coverage, and the WCAG 2.2 AA a11y gate are
-  roadmap items (§7–§8 of doc 26) — not yet in CI. Do not claim otherwise.
+- E2E + a11y gate (`.github/workflows/e2e.yml`): Playwright smoke journeys
+  plus axe WCAG checks on `/`, `/post/*`, `/category/*`, `/privacy`, `/terms`.
+  Runs on every PR; a red e2e job blocks merge (doc 26 §9).
 
 ## Governing framework — read before implementing anything
 
 This project runs under the Universal Application Development Coverage
-framework: `docs/skills/26-universal-coverage-framework.md`. In short:
+framework: `GUIDE.md` (operating manual) and
+`docs/skills/26-universal-coverage-framework.md` (audit + scores). In short:
 
 - Owner briefs are incomplete by default. Discover hidden requirements with
   the §3 question list before building; a visible feature is never the spec.

@@ -181,10 +181,10 @@ insufficiently tested · 4 tested/substantially verified · 5 verified vs criter
 | 12 | Integrations | 2 | 3 | 4 | kilo/grexlabs defaults unreachable (probe) |
 | 13 | Security | 1 | 4 | 5 | PR #1 hardening; residual accepted risks §6J |
 | 14 | Privacy | 1 | 3 | 5 | no trackers; privacy page added adopting PR; no DSAR flow (no accounts) |
-| 15 | Accessibility | 1 | 3 | 5 | skip-link/focus/aria shipped; no automated gate (B2) |
+| 15 | Accessibility | 1 | 3 | 5 | skip-link/focus/aria + axe gate in CI (e2e.yml); manual screen-reader testing still absent |
 | 16 | Performance | 2 | 4 | 5 | self-hosted fonts, lazy img; no field CWV (RUM) |
 | 17 | Reliability | 1 | 4 | 5 | breaker+fallbacks to builtin; restore drills manual |
-| 18 | Testing | 0 | 2 | 4 | 21 unit tests; NO e2e/a11y gate in CI (B2) |
+| 18 | Testing | 0 | 3 | 4 | 21 unit tests + Playwright smoke/a11y gate in CI (e2e.yml) |
 | 19 | Infrastructure | 2 | 4 | 5 | Vercel+Actions+R2, env hygiene |
 | 20 | Deployment | 2 | 4 | 5 | PR previews, merge-gated prod |
 | 21 | Monitoring | 1 | 3 | 4 | stats/alerts in-app; no external uptime (B4) |
@@ -195,7 +195,7 @@ insufficiently tested · 4 tested/substantially verified · 5 verified vs criter
 
 **Blockers (never averaged away):**
 - B1 — Domain/store layer absent vs the stated app-store vision (product-scope blocker; not a defect of v1 content product).
-- B2 — Testing maturity 2: no E2E/a11y regression gate in CI.
+- B2 — RESOLVED by e2e.yml (Playwright smoke + axe gate on every PR); coverage breadth still growing.
 - B3 — Single-factor admin auth + per-instance rate limiting (accepted risks, §6J).
 - B4 — No external uptime/error tracking beyond in-app stats/alerts.
 
@@ -204,7 +204,7 @@ Scores are inputs to judgement, not substitutes for §9 gates.
 ## 8. Dependency-ordered backlog (§18.6)
 
 Foundations first (data integrity → auth → core flows → hardening):
-1. **E2E + a11y CI gate** (Playwright smoke: add-feed→run→publish→render; axe on /, /post/*, /category/*) — lifts #18/#15. Independent of store.
+1. ~~**E2E + a11y CI gate**~~ — DONE: `e2e.yml` (Playwright smoke + axe on /, /post/*, /category/*, /privacy, /terms). Lifts #18 (2→3) and #15 evidence.
 2. **External uptime + error tracking** (free tier; `/api/health` probe) — lifts #21.
 3. **Lint gate in CI** — cheap maintainability win (#24).
 4. **Store v2 sequence** (doc 25 §5): legal review → catalogue schema (apps/versions/assets/signatures) → intake+scan quarantine → public app pages (long-tail titles, version archives) → only then downloads.

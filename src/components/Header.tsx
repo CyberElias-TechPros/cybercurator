@@ -45,7 +45,7 @@ export function Header({
       {/* Wordmark bar */}
       <div className="sticky top-0 z-40 border-b border-[var(--border)] bg-[var(--bg)]">
         <div className="mx-auto flex max-w-[1280px] flex-wrap items-center gap-x-4 gap-y-3 px-4 py-3 sm:px-6 lg:flex-nowrap lg:px-8">
-          <Link href="/" className="flex items-center gap-2.5" aria-label="APK Vault home">
+          <Link href="/" className="flex items-center gap-2.5">
             <span className="font-display text-[27px] font-bold uppercase leading-none tracking-[0.01em]">
               APK<span className="text-[var(--accent)]">Vault</span>
             </span>
