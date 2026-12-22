@@ -31,7 +31,8 @@ Ollama/custom), media localized to R2/local, and published to the blog.
   GitHub Actions cron, self-host) and how state survives serverless.
 - `.github/workflows/scheduler.yml` — free GitHub Actions hourly cron
   pinging `/api/run` (Bearer `ADMIN_TOKEN` accepted).
-- `vercel.json` — Vercel Cron entry (`/api/run` every 15 min).
+- `vercel.json` — function `maxDuration`s only (no crons: Hobby plan
+   limit, see invariant 7).
 - `docs/skills/` — **24 expert-skill playbooks** (SRE, security, data, API,
   a11y, perf, testing, CI/CD, observability, cost, RSS, extraction, LLM,
   curation, media, SEO/AEO, scheduling, secrets, compliance, docs, release,
@@ -56,11 +57,13 @@ Ollama/custom), media localized to R2/local, and published to the blog.
    throw into the pipeline or turn a successful write into a 500; failures
    are logged and swallowed (`sync()` helper).
 7. **Scheduler is pluggable & idempotent.** In-process loop only when
-   `SCHEDULER_MODE=in-process`; external crons (Vercel Cron `GET /api/run`
-   with `CRON_SECRET`, GitHub Actions `POST /api/run` with Bearer
-   `ADMIN_TOKEN`) hit `/api/run` which runs only *due* feeds — safe to
-   overlap (per-feed DB locks + `reapStuckRuns` guard against double-runs
-   and abandoned runs).
+   `SCHEDULER_MODE=in-process`; external schedulers hit `/api/run`
+   (GitHub Actions hourly with Bearer `ADMIN_TOKEN` is the default;
+   `GET /api/run` with `CRON_SECRET` works for Vercel Cron on Pro —
+   Hobby allows only 1 cron/day and *rejects deployments* whose
+   `vercel.json` declares sub-daily crons, so none is bundled). Only
+   *due* feeds run — safe to overlap (per-feed DB locks +
+   `reapStuckRuns` guard against double-runs and abandoned runs).
 
 ## Conventions
 

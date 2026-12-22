@@ -75,7 +75,7 @@ You can pin a single provider instead of `auto` via `REWRITE_PROVIDER=kilo` (or 
 | Full-text extraction | `@mozilla/readability` + `jsdom` (FiveFilters FTR port) |
 | AI rewrite (keyless-first) | Kilo Gateway → GrexLabs → AI Horde → Ollama (local) → OpenRouter / Hugging Face (keyed) → builtin synonymizer, all behind one `auto` chain |
 | Media storage | Cloudflare R2 via S3 SigV4 (hand-rolled, no SDK) or `public/media` |
-| Scheduling | In-process tick loop (`instrumentation.ts`, opt-in) + Vercel Cron `GET /api/run` (Bearer `CRON_SECRET`) |
+| Scheduling | In-process tick loop (`instrumentation.ts`, opt-in) or external cron → `POST /api/run` (Bearer `ADMIN_TOKEN`; GitHub Actions hourly in `.github/workflows/scheduler.yml`) |
 
 ## CyberSyn feature mapping
 
@@ -110,7 +110,7 @@ You can pin a single provider instead of `auto` via `REWRITE_PROVIDER=kilo` (or 
 ## Deployment
 
 - **Self-hosted (Node 24+)** — the in-process scheduler runs automatically. Mount `DATA_DIR` on a persistent volume so the SQLite DB and local media survive restarts/redeploys.
-- **Vercel / serverless** — set `CRON_SECRET` (Vercel sends it as `Authorization: Bearer …`) and rely on the bundled `vercel.json`, which schedules a Vercel Cron to `GET /api/run` every 15 minutes. `/api/run` is authenticated: unauthenticated calls are rejected. Serverless filesystems are ephemeral, so persistence uses Cloudflare R2: set `MEDIA_STORAGE=r2` for media and let DB snapshot sync (`db-sync.ts`) keep the SQLite file in R2 (`DB_SNAPSHOT_KEY`, keep it in a private prefix/bucket — the snapshot contains your whole database). There is no Postgres backend; SQLite + R2 snapshots are the storage story.
+- **Vercel / serverless** — schedule externally: `.github/workflows/scheduler.yml` POSTs hourly to `/api/run` with Bearer `ADMIN_TOKEN` (set both as GitHub Actions secrets). Vercel Cron is *not* used — the Hobby plan allows only one cron run per day, which is useless for curation (this limitation also rejects deployments whose `vercel.json` declares sub-daily crons). On a Pro plan you may add a `crons` entry to `vercel.json` hitting `GET /api/run` and set `CRON_SECRET`; the route accepts it. `/api/run` is authenticated either way: unauthenticated calls are rejected. Serverless filesystems are ephemeral, so persistence uses Cloudflare R2: set `MEDIA_STORAGE=r2` for media and let DB snapshot sync (`db-sync.ts`) keep the SQLite file in R2 (`DB_SNAPSHOT_KEY`, keep it in a private prefix/bucket — the snapshot contains your whole database). There is no Postgres backend; SQLite + R2 snapshots are the storage story.
 - **Local AI when hosted** — a provider base URL is just an HTTP target. To use Ollama/OmniRoute/FreeLLM on your own machine, expose it with a tunnel (Cloudflare Tunnel, ngrok, Tailscale) and set that public URL as `CUSTOM_LLM_BASE_URL` (or pin a feed to the `custom` provider). A plain `localhost` only works when the gateway runs on the same host as the app.
 
 ## User stories
@@ -128,7 +128,7 @@ You can pin a single provider instead of `auto` via `REWRITE_PROVIDER=kilo` (or 
 | **Operator** reviews spun posts before they go live | `/admin/posts` queue with original-vs-spun preview + publish/discard/retry |
 | **Operator** auto-publishes trusted feeds | settings → *Auto-publish* |
 | **Operator** ingests a story not in any feed | dashboard → *Ingest a story by URL* (`POST /api/posts`) |
-| **Operator** schedules pulls | in-process scheduler (self-hosted, `SCHEDULER_MODE=in-process`) or Vercel Cron (`GET /api/run` with `CRON_SECRET`) / GitHub Actions (Bearer `ADMIN_TOKEN`) |
+| **Operator** schedules pulls | in-process scheduler (self-hosted, `SCHEDULER_MODE=in-process`) or GitHub Actions hourly (`POST /api/run`, Bearer `ADMIN_TOKEN`) — Vercel Cron needs Pro (Hobby: 1/day) |
 
 ## Production checklist
 
@@ -137,7 +137,7 @@ You can pin a single provider instead of `auto` via `REWRITE_PROVIDER=kilo` (or 
 - Pick your provider chain: `auto` is the default; use the *Test providers* button to confirm reachability before enabling auto-publish.
 - Decide `MEDIA_STORAGE` (local vs R2) and configure accordingly.
 - Enable `CANONICAL_TO_SOURCE` + `LINK_TO_SOURCE` for SEO credit to the original publishers.
-- For serverless, set `CRON_SECRET` and keep `vercel.json` (Vercel Cron → `GET /api/run`). Local media storage is unavailable serverless — use `MEDIA_STORAGE=r2`.
+- For serverless, enable the GitHub Actions scheduler (secrets `NEXT_PUBLIC_SITE_URL` + `ADMIN_TOKEN`) or your own cron hitting `POST /api/run`. Local media storage is unavailable serverless — use `MEDIA_STORAGE=r2`.
 
 ## License
 

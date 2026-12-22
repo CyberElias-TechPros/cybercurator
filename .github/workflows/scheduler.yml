@@ -1,8 +1,8 @@
 name: Scheduler (Cron)
 
-# Backup/alternative to Vercel Cron (vercel.json hits GET /api/run every
-# 15 minutes with CRON_SECRET). This workflow POSTs hourly with the admin
-# bearer token. Note GitHub-hosted cron is best-effort and can be delayed.
+# External scheduler: POSTs hourly to /api/run with the admin bearer
+# token. (Vercel Cron isn't used — Hobby allows only 1 run/day.) Note
+# GitHub-hosted cron is best-effort and can be delayed.
 on:
   schedule:
     - cron: '0 * * * *'

@@ -1,15 +1,17 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "crons": [
-    {
-      "path": "/api/run",
-      "schedule": "*/15 * * * *"
-    }
-  ],
   "functions": {
-    "src/app/api/run/route.ts": { "maxDuration": 300 },
-    "src/app/api/feeds/[id]/run/route.ts": { "maxDuration": 300 },
-    "src/app/api/posts/route.ts": { "maxDuration": 300 },
-    "src/app/api/posts/[id]/route.ts": { "maxDuration": 300 }
+    "src/app/api/run/route.ts": {
+      "maxDuration": 300
+    },
+    "src/app/api/feeds/[id]/run/route.ts": {
+      "maxDuration": 300
+    },
+    "src/app/api/posts/route.ts": {
+      "maxDuration": 300
+    },
+    "src/app/api/posts/[id]/route.ts": {
+      "maxDuration": 300
+    }
   }
 }
