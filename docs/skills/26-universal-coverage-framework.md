@@ -187,7 +187,7 @@ insufficiently tested · 4 tested/substantially verified · 5 verified vs criter
 | 18 | Testing | 0 | 3 | 4 | 21 unit tests + Playwright smoke/a11y gate in CI (e2e.yml) |
 | 19 | Infrastructure | 2 | 4 | 5 | Vercel+Actions+R2, env hygiene |
 | 20 | Deployment | 2 | 4 | 5 | PR previews, merge-gated prod |
-| 21 | Monitoring | 1 | 3 | 4 | stats/alerts in-app; no external uptime (B4) |
+| 21 | Monitoring | 1 | 4 | 4 | in-app stats/alerts + external uptime probe (uptime.yml → /api/health) + error_events log (/admin/errors) |
 | 22 | Documentation | 3 | 4 | 5 | docs 00–26 + README/AGENTS |
 | 23 | Admin functionality | 2 | 4 | 5 | dashboard/feeds/queue/providers/settings |
 | 24 | Maintainability | 2 | 4 | 5 | strict TS, small modules; lint gate absent |
@@ -197,7 +197,7 @@ insufficiently tested · 4 tested/substantially verified · 5 verified vs criter
 - B1 — Domain/store layer absent vs the stated app-store vision (product-scope blocker; not a defect of v1 content product).
 - B2 — RESOLVED by e2e.yml (Playwright smoke + axe gate on every PR); coverage breadth still growing.
 - B3 — Single-factor admin auth + per-instance rate limiting (accepted risks, §6J).
-- B4 — No external uptime/error tracking beyond in-app stats/alerts.
+- B4 — RESOLVED: uptime.yml probes /api/health + home + RSS every 10 min (issue on failure); onRequestError captures server errors to error_events (/admin/errors + dashboard widget).
 
 Scores are inputs to judgement, not substitutes for §9 gates.
 
@@ -205,7 +205,7 @@ Scores are inputs to judgement, not substitutes for §9 gates.
 
 Foundations first (data integrity → auth → core flows → hardening):
 1. ~~**E2E + a11y CI gate**~~ — DONE: `e2e.yml` (Playwright smoke + axe on /, /post/*, /category/*, /privacy, /terms). Lifts #18 (2→3) and #15 evidence.
-2. **External uptime + error tracking** (free tier; `/api/health` probe) — lifts #21.
+2. ~~**External uptime + error tracking**~~ — DONE: `uptime.yml` (10-min external probe, issue-on-failure) + `error_events` capture via instrumentation onRequestError. Lifts #21 (3→4), resolves B4.
 3. **Lint gate in CI** — cheap maintainability win (#24).
 4. **Store v2 sequence** (doc 25 §5): legal review → catalogue schema (apps/versions/assets/signatures) → intake+scan quarantine → public app pages (long-tail titles, version archives) → only then downloads.
 5. **Community v3**: accounts (full §18.3 lifecycle: verify, reset, revoke, delete) → comments with moderation queue (Domain 26) → bookmarks.

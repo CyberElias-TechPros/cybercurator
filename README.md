@@ -75,7 +75,7 @@ You can pin a single provider instead of `auto` via `REWRITE_PROVIDER=kilo` (or 
 | Full-text extraction | `@mozilla/readability` + `jsdom` (FiveFilters FTR port) |
 | AI rewrite (keyless-first) | Kilo Gateway → GrexLabs → AI Horde → Ollama (local) → OpenRouter / Hugging Face (keyed) → builtin synonymizer, all behind one `auto` chain |
 | Media storage | Cloudflare R2 via S3 SigV4 (hand-rolled, no SDK) or `public/media` |
-| Scheduling | In-process tick loop (`instrumentation.ts`, opt-in) or external cron → `POST /api/run` (Bearer `ADMIN_TOKEN`; GitHub Actions hourly in `.github/workflows/scheduler.yml`) |
+| Scheduling | In-process tick loop (`instrumentation.ts`, opt-in) or external cron → `POST /api/run` (Bearer `ADMIN_TOKEN`; GitHub Actions hourly in `.github/workflows/scheduler.yml`; external uptime probe every 10 min in `.github/workflows/uptime.yml`) |
 
 ## CyberSyn feature mapping
 

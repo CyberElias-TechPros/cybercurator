@@ -25,12 +25,15 @@ Ollama/custom), media localized to R2/local, and published to the blog.
   `/admin/*` dashboard, and `/api/*` route handlers.
 - `src/instrumentation.ts` — boot hook: restores the R2 DB snapshot
   (`ensureDbReady`), starts the in-process scheduler only when
-  `SCHEDULER_MODE=in-process`.
+  `SCHEDULER_MODE=in-process`; also captures unhandled server errors
+  into `error_events` (view/clear at `/admin/errors`).
 - `scripts/` — one-shot Node tooling (seed, run, probe, smoke).
 - `docs/zero-cost.md` — the $0 deployment matrix (Vercel + R2,
   GitHub Actions cron, self-host) and how state survives serverless.
 - `.github/workflows/scheduler.yml` — free GitHub Actions hourly cron
   pinging `/api/run` (Bearer `ADMIN_TOKEN` accepted).
+- `.github/workflows/uptime.yml` — external probe every 10 min of
+  `/api/health` + home + RSS; failures open an "Uptime check failed" issue.
 - `vercel.json` — function `maxDuration`s only (no crons — scheduling
   is external/self-hosted, see invariant 7).
 - `docs/skills/` — **24 expert-skill playbooks** (SRE, security, data, API,
@@ -87,6 +90,9 @@ npx tsx scripts/seed-demo.ts    # seed a demo feed + run one spin
 - E2E + a11y gate (`.github/workflows/e2e.yml`): Playwright smoke journeys
   plus axe WCAG checks on `/`, `/post/*`, `/category/*`, `/privacy`, `/terms`.
   Runs on every PR; a red e2e job blocks merge (doc 26 §9).
+- Monitoring: `.github/workflows/uptime.yml` probes production every
+  10 min; unhandled server errors are logged to `error_events`
+  (dashboard widget + `/admin/errors`) via `src/instrumentation.ts`.
 
 ## Governing framework — read before implementing anything
 

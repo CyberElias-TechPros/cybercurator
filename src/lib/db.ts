@@ -175,6 +175,15 @@ function migrate(database: DbLike) {
       PRIMARY KEY (provider, created_at)
     );
     CREATE INDEX IF NOT EXISTS idx_provider_stats_time ON provider_stats(created_at DESC);
+
+    CREATE TABLE IF NOT EXISTS error_events (
+      id          INTEGER PRIMARY KEY AUTOINCREMENT,
+      created_at  INTEGER NOT NULL,
+      message     TEXT NOT NULL,
+      path        TEXT,
+      route       TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_error_events_time ON error_events(created_at DESC);
   `);
 
   // Additive column migrations (idempotent).

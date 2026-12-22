@@ -69,6 +69,13 @@ test("admin route redirects signed-out visitors to login", async ({ page }) => {
   await expect(page).toHaveURL(/\/admin\/login/);
 });
 
+test("health endpoint reports ok", async ({ request }) => {
+  const res = await request.get("/api/health");
+  expect(res.ok()).toBeTruthy();
+  const body = (await res.json()) as { ok?: boolean };
+  expect(body.ok).toBe(true);
+});
+
 test("no horizontal overflow at mobile width", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto("/");

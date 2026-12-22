@@ -85,5 +85,9 @@ Typecheck+tests+build green · e2e/a11y CI green · no critical security defects
 primary journeys runtime-verified · backups restorable · public-copy lexicon
 swept · legal basics present · blockers explicitly owner-accepted.
 
+Production is monitored externally: `uptime.yml` probes `/api/health` +
+home + RSS every 10 min (issue on failure); unhandled server errors
+collect in `error_events` (`/admin/errors`).
+
 **Governing principle:** the developer describes the destination; the agent
 discovers the complete journey — and proves arrival independently.
