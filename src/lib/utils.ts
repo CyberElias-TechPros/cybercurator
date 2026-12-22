@@ -263,3 +263,35 @@ export function formatRelative(ms: number): string {
   const day = Math.round(hr / 24);
   return `${day}d ago`;
 }
+
+export function looksLikeHtml(text: string): boolean {
+  const head = text.slice(0, 1024).toLowerCase();
+  return head.includes("<!doctype html") || head.includes("<html");
+}
+
+/**
+ * Best feed URL advertised in an HTML page's <link rel="alternate"> tags.
+ * RSS preferred, then Atom, then JSON Feed. Returns the raw href (possibly
+ * relative) or null. Regex over the first 200KB — autodiscovery only ever
+ * needs the document head, not a full DOM parse.
+ */
+export function findFeedLink(html: string): string | null {
+  const candidates: { rank: number; href: string }[] = [];
+  const linkTags = html.slice(0, 200_000).match(/<link\b[^>]*>/gi) ?? [];
+  for (const tag of linkTags) {
+    const rel = /\brel\s*=\s*["']([^"']*)["']/i.exec(tag)?.[1] ?? "";
+    if (!/\balternate\b/i.test(rel)) continue;
+    const href = /\bhref\s*=\s*["']([^"']*)["']/i.exec(tag)?.[1]?.trim();
+    if (!href) continue;
+    const type = (/\btype\s*=\s*["']([^"']*)["']/i.exec(tag)?.[1] ?? "").toLowerCase();
+    const rank = type.includes("rss") ? 0 : type.includes("atom") ? 1 : type.includes("json") ? 2 : 3;
+    candidates.push({ rank, href });
+  }
+  candidates.sort((a, b) => a.rank - b.rank);
+  return candidates[0]?.href ?? null;
+}
+
+/** Cheap bot sniff for view counting (UA-only; no fingerprinting, no storage). */
+export function isBotUserAgent(ua: string): boolean {
+  return /bot|crawl|spider|slurp|bingpreview|facebookexternalhit|twitterbot|whatsapp|telegram|discordbot|semrush|ahrefs|mj12|dotbot|petalbot|bytespider/i.test(ua);
+}

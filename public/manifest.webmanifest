@@ -1,0 +1,17 @@
+{
+  "name": "APK Vault — Free Android APKs & Games",
+  "short_name": "APK Vault",
+  "description": "Download free Android APKs, mods and games — plus the freshest app and mobile-gaming stories, curated from top feeds and published daily.",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#FEFEFE",
+  "theme_color": "#006D3F",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

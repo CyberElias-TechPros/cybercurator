@@ -25,6 +25,7 @@ export default async function Home({
   const { q, page: pageParam, category, sort, provider } = await searchParams;
   const page = Math.max(1, parseInt(pageParam ?? "1", 10) || 1);
   const sortAsc = sort === "oldest";
+  const sortPopular = sort === "popular";
 
   const d = db();
   const settings = getSettings();
@@ -50,7 +51,7 @@ export default async function Home({
   const published = d
     .prepare(
       `SELECT * FROM posts WHERE ${whereSql}
-       ORDER BY published_at ${sortAsc ? "ASC" : "DESC"}
+       ORDER BY ${sortPopular ? "view_count DESC, published_at DESC" : `published_at ${sortAsc ? "ASC" : "DESC"}` }
        LIMIT ? OFFSET ?`
     )
     .all(...params, PAGE_SIZE, offset) as unknown as PostRow[];
@@ -74,6 +75,14 @@ export default async function Home({
   const feedsTracked = (
     d.prepare("SELECT COUNT(*) AS c FROM feeds WHERE active = 1").get() as { c: number }
   ).c;
+
+  const mostRead = d
+    .prepare(
+      `SELECT published_slug, title, view_count FROM posts
+       WHERE status = 'published' AND published_slug IS NOT NULL AND view_count > 0
+       ORDER BY view_count DESC, published_at DESC LIMIT 5`
+    )
+    .all() as unknown as { published_slug: string; title: string; view_count: number }[];
 
   const isFiltered = !!(q?.trim() || category || provider) || sortAsc || safePage > 1;
   const [featured, ...rest] = published;
@@ -145,9 +154,10 @@ export default async function Home({
                 </div>
                 <div>
                   <label htmlFor="hero-sort" className={labelCls}>Sort by</label>
-                  <select id="hero-sort" name="sort" defaultValue={sortAsc ? "oldest" : "newest"} className={selectCls}>
+                  <select id="hero-sort" name="sort" defaultValue={sortPopular ? "popular" : sortAsc ? "oldest" : "newest"} className={selectCls}>
                     <option value="newest">Newest first</option>
                     <option value="oldest">Oldest first</option>
+                    <option value="popular">Most read</option>
                   </select>
                 </div>
                 <div>
@@ -359,6 +369,23 @@ export default async function Home({
                 </div>
               </dl>
             </div>
+
+            {mostRead.length > 0 && (
+              <div className="glass p-5">
+                <p className="eyebrow">Most read</p>
+                <ul className="mt-2">
+                  {mostRead.map((m, i) => (
+                    <li key={m.published_slug} className="border-b border-[var(--border)] last:border-b-0">
+                      <Link href={`/post/${m.published_slug}`} className="flex items-baseline gap-2.5 py-2.5 text-sm font-medium transition hover:text-[var(--accent)]">
+                        <span className="font-mono text-xs font-semibold text-[var(--accent)]">{String(i + 1).padStart(2, "0")}</span>
+                        <span className="min-w-0 flex-1 truncate">{m.title}</span>
+                        <span className="mono-label flex-none">{m.view_count.toLocaleString()}</span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
 
             {categoryRows.length > 0 && (
               <div className="glass p-5">
