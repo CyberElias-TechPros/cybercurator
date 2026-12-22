@@ -40,12 +40,15 @@ jobs:
             tail -n 250 /tmp/pw.log
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+          grep -A4 -E "Error:" /tmp/pw.log | head -50 > /tmp/pw-errors.txt
           {
-            grep -E "Error:" /tmp/pw.log | head -3
-            grep -E "✘|Executable doesn" /tmp/pw.log | head -5
-          } | while IFS= read -r line; do
-            line=$(printf '%s' "$line" | sed 's/%/%25/g')
-            echo "::error title=E2E failure::$line"
+            grep -E "[0-9]+ (passed|failed|flaky|skipped)" /tmp/pw.log | tail -3
+            echo "--- failed tests ---"
+            grep "✘" /tmp/pw.log
+          } > /tmp/pw-list.txt
+          for f in errors list; do
+            enc=$(sed 's/%/%25/g' /tmp/pw-$f.txt | sed ':a;N;$!ba;s/\n/%0A/g')
+            echo "::error title=Playwright $f excerpt::$enc"
           done
           exit $rc
 

@@ -1,16 +1,34 @@
 import { test, expect } from "./fixtures";
 import AxeBuilder from "@axe-core/playwright";
+import type { Page } from "@playwright/test";
 import { E2E_SLUG } from "./seed";
 
 // Seeding happens once per worker via the auto `seedOnce` fixture (see fixtures.ts).
 
-for (const path of ["/", `/post/${E2E_SLUG}`, "/category/games", "/privacy", "/terms"]) {
+const PATHS = ["/", `/post/${E2E_SLUG}`, "/category/games", "/privacy", "/terms"];
+
+async function expectNoSerious(page: Page) {
+  const results = await new AxeBuilder({ page }).analyze();
+  const blocking = results.violations.filter(
+    (v) => v.impact === "serious" || v.impact === "critical"
+  );
+  const ids = blocking.map((v) => `${v.id} (${v.nodes.length} node(s)): ${v.help}`);
+  expect(ids, `Serious/critical axe violations: ${ids.join(" | ") || "none"}`).toEqual([]);
+}
+
+for (const path of PATHS) {
   test(`a11y: ${path} has no serious/critical violations`, async ({ page }) => {
     await page.goto(path);
-    const results = await new AxeBuilder({ page }).analyze();
-    const blocking = results.violations.filter(
-      (v) => v.impact === "serious" || v.impact === "critical"
-    );
-    expect(blocking.map((v) => `${v.id}: ${v.help}`)).toEqual([]);
+    await expectNoSerious(page);
   });
 }
+
+test.describe("dark theme", () => {
+  test.use({ colorScheme: "dark" });
+  for (const path of PATHS) {
+    test(`a11y(dark): ${path} has no serious/critical violations`, async ({ page }) => {
+      await page.goto(path);
+      await expectNoSerious(page);
+    });
+  }
+});
