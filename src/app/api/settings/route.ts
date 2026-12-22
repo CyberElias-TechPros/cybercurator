@@ -81,7 +81,6 @@ export async function PUT(req: Request) {
   const bool = (v: unknown, fallback: boolean) =>
     typeof v === "boolean" ? v : parseStoredBool(String(v), fallback);
   if (body.linkToSource !== undefined) setSetting("linkToSource", bool(body.linkToSource, true));
-  if (body.canonicalToSource !== undefined) setSetting("canonicalToSource", bool(body.canonicalToSource, true));
   if (body.autoPublish !== undefined) setSetting("autoPublish", bool(body.autoPublish, false));
   const ftw = num("fullTextMinWords", 0, 100_000);
   if (ftw !== undefined) setSetting("fullTextMinWords", ftw);

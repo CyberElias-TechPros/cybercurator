@@ -56,7 +56,6 @@ export interface Settings {
   customModel: string;
   rewriteStyle: "editorial" | "casual" | "news-brief";
   linkToSource: boolean;
-  canonicalToSource: boolean;
   fullTextMinWords: number;
   mediaStorage: "local" | "r2";
   autoPublish: boolean;
@@ -83,7 +82,6 @@ const DEFAULTS: Record<string, string> = {
   customModel: "",
   rewriteStyle: "editorial",
   linkToSource: "1",
-  canonicalToSource: "1",
   fullTextMinWords: "250",
   mediaStorage: "local",
   autoPublish: "0",
@@ -108,7 +106,6 @@ const ENV_KEYS: Record<string, string> = {
   customModel: "CUSTOM_LLM_MODEL",
   rewriteStyle: "REWRITE_STYLE",
   linkToSource: "LINK_TO_SOURCE",
-  canonicalToSource: "CANONICAL_TO_SOURCE",
   fullTextMinWords: "FULLTEXT_MIN_WORDS",
   mediaStorage: "MEDIA_STORAGE",
   autoPublish: "AUTO_PUBLISH",
@@ -127,7 +124,7 @@ function envFor(key: string): string | undefined {
   return value && value.trim() ? value.trim() : undefined;
 }
 
-const BOOL_KEYS = new Set(["linkToSource", "canonicalToSource", "autoPublish"]);
+const BOOL_KEYS = new Set(["linkToSource", "autoPublish"]);
 const NUMERIC_KEYS = new Set(["fullTextMinWords", "spinMinWords"]);
 
 export { parseStoredBool } from "./utils";
@@ -169,7 +166,6 @@ export function getSettings(): Settings {
     customModel: raw.customModel,
     rewriteStyle,
     linkToSource: parseStoredBool(raw.linkToSource, true),
-    canonicalToSource: parseStoredBool(raw.canonicalToSource, true),
     fullTextMinWords: Math.max(0, parseInt(raw.fullTextMinWords, 10) || 0),
     mediaStorage: raw.mediaStorage === "r2" ? "r2" : "local",
     autoPublish: parseStoredBool(raw.autoPublish, false),
