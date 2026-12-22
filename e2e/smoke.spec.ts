@@ -1,0 +1,82 @@
+import { test, expect } from "@playwright/test";
+import { seedE2EPost, E2E_SLUG } from "./seed";
+
+// Public-copy invariant (PRs #8/#9): internal mechanics never reach indexable pages.
+const LEXICON = [
+  "how curation works",
+  "spun by",
+  "curation engine",
+  "readability",
+  "provider chain",
+  "any spinner",
+  "engine ledger",
+  "fetch → extract",
+];
+
+test.beforeAll(async ({ page }) => {
+  await page.goto("/"); // ensures schema exists before direct DB seeding
+  seedE2EPost();
+});
+
+test("home renders brand + hero with no mechanics leaks", async ({ page }) => {
+  await page.goto("/");
+  await expect(page).toHaveTitle(/APK Vault/);
+  await expect(page.getByRole("heading", { level: 1 })).toContainText(/APKs/i);
+  const body = (await page.locator("body").innerText()).toLowerCase();
+  for (const term of LEXICON) expect(body, term).not.toContain(term);
+});
+
+test("theme toggle flips and persists across reload", async ({ page }) => {
+  await page.goto("/");
+  await page.evaluate(() => localStorage.removeItem("cc-theme"));
+  await page.reload();
+  const before = await page.evaluate(() => document.documentElement.dataset.theme);
+  await page.getByRole("button", { name: /toggle light and dark/i }).click();
+  const after = await page.evaluate(() => document.documentElement.dataset.theme);
+  expect(after).not.toBe(before);
+  await page.reload();
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.dataset.theme))
+    .toBe(after);
+});
+
+test("header search filters stories", async ({ page }) => {
+  await page.goto("/");
+  await page.getByLabel(/search apps, games and stories/i).fill("e2e seed");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText(/results for/i);
+  await expect(page.getByRole("link", { name: /e2e seed story/i }).first()).toBeVisible();
+});
+
+test("post page: self-canonical, breadcrumbs, no provider leaks", async ({ page }) => {
+  await page.goto(`/post/${E2E_SLUG}`);
+  const href = await page.locator('link[rel="canonical"]').getAttribute("href");
+  expect(href).toContain(`/post/${E2E_SLUG}`);
+  expect(href).not.toContain("example.com");
+  const ld = await page.locator('script[type="application/ld+json"]').allInnerTexts();
+  expect(ld.join(" ")).toContain("BreadcrumbList");
+  const body = (await page.locator("body").innerText()).toLowerCase();
+  expect(body).not.toContain("spun by");
+  expect(body).not.toContain("builtin");
+});
+
+test("legal pages render", async ({ page }) => {
+  await page.goto("/privacy");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText(/privacy/i);
+  await page.goto("/terms");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText(/terms of use/i);
+});
+
+test("admin route redirects signed-out visitors to login", async ({ page }) => {
+  await page.goto("/admin");
+  await expect(page).toHaveURL(/\/admin\/login/);
+});
+
+test("no horizontal overflow at mobile width", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto("/");
+  const ok = await page.evaluate(
+    () => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1
+  );
+  expect(ok).toBeTruthy();
+});
