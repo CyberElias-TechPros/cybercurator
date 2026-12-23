@@ -323,3 +323,13 @@ export function imageSrcSet(
   if (v1280) parts.push(`${v1280} 1280w`);
   return parts.length > 0 ? parts.join(", ") : undefined;
 }
+
+/** Android application id: dot-separated segments (e.g. com.example.app). */
+export function isValidPackageName(value: string): boolean {
+  return /^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/i.test(value) && value.length <= 255;
+}
+
+/** Hex SHA-256 digest (64 chars, either case). */
+export function isValidSha256(value: string): boolean {
+  return /^[a-f0-9]{64}$/i.test(value);
+}

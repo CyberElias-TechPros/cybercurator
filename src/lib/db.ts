@@ -185,6 +185,38 @@ function migrate(database: DbLike) {
       route       TEXT
     );
     CREATE INDEX IF NOT EXISTS idx_error_events_time ON error_events(created_at DESC);
+
+    -- Store v2 catalogue (phase 1: internal registry + quarantine only.
+    -- No public pages or downloads until docs/skills/27-store-v2-gate.md
+    -- is signed off.)
+    CREATE TABLE IF NOT EXISTS apps (
+      id            INTEGER PRIMARY KEY AUTOINCREMENT,
+      package_name  TEXT NOT NULL UNIQUE,
+      title         TEXT NOT NULL,
+      developer     TEXT,
+      category      TEXT,
+      summary       TEXT,
+      created_at    INTEGER NOT NULL,
+      updated_at    INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS app_versions (
+      id            INTEGER PRIMARY KEY AUTOINCREMENT,
+      app_id        INTEGER NOT NULL REFERENCES apps(id),
+      version_name  TEXT,
+      version_code  INTEGER NOT NULL,
+      size_bytes    INTEGER,
+      sha256        TEXT,
+      min_sdk       INTEGER,
+      status        TEXT NOT NULL DEFAULT 'quarantined'
+                    CHECK (status IN ('quarantined', 'approved', 'rejected')),
+      source_url    TEXT,
+      notes         TEXT,
+      created_at    INTEGER NOT NULL,
+      updated_at    INTEGER NOT NULL,
+      UNIQUE (app_id, version_code)
+    );
+    CREATE INDEX IF NOT EXISTS idx_app_versions_app ON app_versions(app_id, version_code DESC);
+    CREATE INDEX IF NOT EXISTS idx_app_versions_status ON app_versions(status, created_at DESC);
   `);
 
   // Additive column migrations (idempotent).
@@ -269,6 +301,32 @@ export interface PostRow {
   published_at: number | null;
   view_count: number;
   error: string | null;
+  created_at: number;
+  updated_at: number;
+}
+
+export interface AppRow {
+  id: number;
+  package_name: string;
+  title: string;
+  developer: string | null;
+  category: string | null;
+  summary: string | null;
+  created_at: number;
+  updated_at: number;
+}
+
+export interface AppVersionRow {
+  id: number;
+  app_id: number;
+  version_name: string | null;
+  version_code: number;
+  size_bytes: number | null;
+  sha256: string | null;
+  min_sdk: number | null;
+  status: string;
+  source_url: string | null;
+  notes: string | null;
   created_at: number;
   updated_at: number;
 }

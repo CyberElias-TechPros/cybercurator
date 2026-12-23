@@ -38,6 +38,10 @@ Ollama/custom), media localized to R2/local, and published to the blog.
   fallback, stale-while-revalidate static/images; /api + /admin never
   cached). Pipeline generates 640/1280 WebP variants via sharp at
   localize time (best-effort, never blocks publishing).
+- Store catalogue (phase 1, internal only): `apps`/`app_versions`
+  tables, `/api/apps*` admin APIs, `/admin/apps` quarantine review.
+  No public catalogue or downloads until
+  `docs/skills/27-store-v2-gate.md` is signed off.
 - `vercel.json` — function `maxDuration`s only (no crons — scheduling
   is external/self-hosted, see invariant 7).
 - `docs/skills/` — **24 expert-skill playbooks** (SRE, security, data, API,
