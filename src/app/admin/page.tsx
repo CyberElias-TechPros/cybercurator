@@ -3,6 +3,7 @@ import { formatRelative } from "@/lib/utils";
 import { requireAdmin } from "@/lib/admin-guard";
 import Link from "next/link";
 import { OneOffIngest } from "./ingest";
+import { getSettings } from "@/lib/settings";
 
 export const dynamic = "force-dynamic";
 
@@ -23,6 +24,7 @@ export default async function AdminDashboard() {
     )
     .all() as unknown as (RunRow & { feed_name: string })[];
 
+  const settings = getSettings();
   const errorCount = (d.prepare("SELECT COUNT(*) AS c FROM error_events").get() as { c: number }).c;
   const recentErrors = d
     .prepare("SELECT id, created_at, message, path FROM error_events ORDER BY id DESC LIMIT 5")
@@ -47,6 +49,24 @@ export default async function AdminDashboard() {
           </div>
         ))}
       </div>
+
+      {ready.c > 0 && !settings.autoPublish && (
+        <div className="glass mb-8 p-5 text-sm text-[var(--text-dim)]">
+          <strong className="text-[var(--text)]">
+            {ready.c} {ready.c === 1 ? "story is" : "stories are"} processed and waiting in review.
+          </strong>{" "}
+          Auto-publish is off, so nothing reaches the homepage until you publish{" "}
+          {ready.c === 1 ? "it" : "them"} from{" "}
+          <Link href="/admin/posts" className="text-[var(--accent)] hover:underline">
+            Posts
+          </Link>{" "}
+          — or turn on auto-publish in{" "}
+          <Link href="/admin/settings" className="text-[var(--accent)] hover:underline">
+            Settings
+          </Link>
+          .
+        </div>
+      )}
 
       <h2 className="mb-3 text-sm font-semibold tracking-widest text-[var(--text-dim)] uppercase">Recent runs</h2>
       <div className="glass divide-y divide-[var(--border)]">

@@ -122,6 +122,17 @@ test("app catalogue intake: register, quarantine, approve", async ({ request }) 
   expect(list.apps.some((a) => a.package_name === pkg)).toBeTruthy();
 });
 
+test("cron fallback route: auth required, admin bearer runs due feeds", async ({ request }) => {
+  const noAuth = await request.get("/api/cron/run");
+  expect(noAuth.status()).toBe(401);
+  const headers = { Authorization: `Bearer ${process.env.ADMIN_TOKEN ?? ""}` };
+  const res = await request.get("/api/cron/run", { headers });
+  expect(res.ok()).toBeTruthy();
+  const body = (await res.json()) as { ok: boolean; runs: number };
+  expect(body.ok).toBeTruthy();
+  expect(typeof body.runs).toBe("number");
+});
+
 test("no horizontal overflow at mobile width", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto("/");

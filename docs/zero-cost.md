@@ -85,6 +85,25 @@ Manual trigger: the workflow has `workflow_dispatch` (Run workflow), and
 an operator can also `curl -X POST https://your-site/api/run` with
 `Authorization: Bearer <ADMIN_TOKEN>` (idempotent).
 
+**Fallback floor (Vercel cron):** GitHub's schedule service is
+best-effort and has been observed dropping scheduled runs for this
+repo, so `vercel.json` also registers ONE daily Vercel Cron
+(06:00 UTC, the Hobby-plan ceiling) hitting `/api/cron/run`, which
+authenticates `Bearer <CRON_SECRET>` (Vercel injects it automatically)
+or `Bearer <ADMIN_TOKEN>`. Set `CRON_SECRET` in Vercel to the same
+value as `ADMIN_TOKEN`; verify via `/api/health` →
+`scheduling.cron_secret_set`. Hourly cadence = GitHub Actions; daily
+floor = Vercel. Between them the engine cannot silently starve.
+
+**When the engine "isn't running":** open the latest Scheduler run on
+GitHub — failures carry a `::error::` annotation with the HTTP code +
+response body (401 = repo secret ≠ Vercel env; "secret is not set" =
+missing repo secret). Then check `/api/health`: `db` counts,
+`scheduling.auto_publish`, and `db_sync` (enabled? last publish ok?
+snapshot reachable?) pinpoint whether it is scheduling, auth,
+auto-publish, or R2 persistence. DB-sync publish failures also land
+in `/admin/errors`.
+
 ## Option 3 — Self-hosted (your own hardware = $0 marginal)
 
 ```bash

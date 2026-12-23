@@ -37,6 +37,20 @@ const SNAPSHOT_META_KEY = SNAPSHOT_KEY.replace(/\.db$/, "") + ".meta.json";
 /** sha256 of the remote snapshot this process last restored or published. */
 let knownRemoteSha: string | null = null;
 
+/** Outcome of the most recent publish attempt by this process (health UI). */
+let lastPublish: { ok: boolean; at: number; error: string | null } | null = null;
+
+function recordSyncError(message: string): void {
+  // Surface persistence failures where the operator actually looks
+  // (/admin/errors) instead of only the function console, where
+  // serverless logs are easy to miss. Best-effort: never throw.
+  try {
+    db()
+      .prepare("INSERT INTO error_events (created_at, message, path, route) VALUES (?, ?, ?, ?)")
+      .run(Date.now(), message.slice(0, 500), "db-sync", "db-sync");
+  } catch { /* ignore */ }
+}
+
 const MERGE_TABLES = ["feeds", "posts", "settings", "runs", "provider_stats", "schema_migrations"] as const;
 
 async function fetchSnapshotMeta(): Promise<{ sha256: string; bytes: number; at: number } | null> {
@@ -172,6 +186,8 @@ export async function publishDbSnapshot(): Promise<boolean> {
       const remote = await fetchSnapshotMeta().catch(() => null);
       if (remote && knownRemoteSha && remote.sha256 !== knownRemoteSha) {
         console.warn("[db-sync] remote snapshot changed externally — skipping overwrite to avoid data loss");
+        lastPublish = { ok: false, at: Date.now(), error: "remote snapshot changed externally (lost-update guard)" };
+        recordSyncError("[db-sync] publish skipped: remote snapshot changed externally (lost-update guard)");
         return false;
       }
       const digest = createHash("sha256").update(bytes).digest("hex");
@@ -179,13 +195,17 @@ export async function publishDbSnapshot(): Promise<boolean> {
       await r2Put(SNAPSHOT_META_KEY, Buffer.from(meta), "application/json");
       await r2Put(SNAPSHOT_KEY, bytes, "application/octet-stream");
       knownRemoteSha = digest;
+      lastPublish = { ok: true, at: Date.now(), error: null };
       console.log(`[db-sync] published DB snapshot to R2 (${bytes.length} bytes)`);
       return true;
     } finally {
       try { fs.unlinkSync(tmp); } catch { /* ignore */ }
     }
   } catch (e) {
-    console.warn("[db-sync] publish failed:", (e as Error).message);
+    const msg = (e as Error).message;
+    console.warn("[db-sync] publish failed:", msg);
+    lastPublish = { ok: false, at: Date.now(), error: msg };
+    recordSyncError(`[db-sync] publish failed: ${msg}`);
     return false;
   }
 }
@@ -197,6 +217,47 @@ export async function publishDbSnapshot(): Promise<boolean> {
  */
 export function sync(): Promise<void> {
   return publishDbSnapshot().then(() => undefined).catch(() => undefined);
+}
+
+// ─── Status (health endpoint) ────────────────────────────────────────────
+
+export interface DbSyncStatus {
+  enabled: boolean;
+  last_publish_ok: boolean | null;
+  last_publish_at: number | null;
+  last_publish_error: string | null;
+}
+
+export function getDbSyncStatus(): DbSyncStatus {
+  return {
+    enabled: dbSyncEnabled(),
+    last_publish_ok: lastPublish?.ok ?? null,
+    last_publish_at: lastPublish?.at ?? null,
+    last_publish_error: lastPublish?.error ?? null,
+  };
+}
+
+/**
+ * Best-effort remote snapshot meta for the health endpoint. Returns
+ * reachable=false on any error/timeout so a sick R2 endpoint degrades
+ * the health payload instead of hanging it.
+ */
+export async function getRemoteSnapshotMeta(
+  timeoutMs = 2500
+): Promise<{ meta: { sha256: string; bytes: number; at: number } | null; reachable: boolean }> {
+  if (!dbSyncEnabled()) return { meta: null, reachable: false };
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const timeout = new Promise<null>((resolve) => {
+      timer = setTimeout(() => resolve(null), timeoutMs);
+    });
+    const meta = await Promise.race([fetchSnapshotMeta(), timeout]);
+    if (timer) clearTimeout(timer);
+    return { meta, reachable: true };
+  } catch {
+    if (timer) clearTimeout(timer);
+    return { meta: null, reachable: false };
+  }
 }
 
 // ─── R2 SigV4 (shared credential shape with media.ts) ────────────────────

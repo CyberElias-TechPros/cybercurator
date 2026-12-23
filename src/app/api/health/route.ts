@@ -1,5 +1,6 @@
 import { db } from "@/lib/db";
 import { getSettings, AUTO_CHAIN } from "@/lib/settings";
+import { ensureDbReady, getDbSyncStatus, getRemoteSnapshotMeta } from "@/lib/db-sync";
 import { NextResponse } from "next/server";
 
 export const dynamic = "force-dynamic";
@@ -21,6 +22,9 @@ export async function GET() {
   };
 
   try {
+    // Serverless cold start: make sure the R2 snapshot restore has run
+    // before reporting counts (instrumentation normally beats us to it).
+    await ensureDbReady();
     // Readiness: one cheap query that also proves WAL + integrity.
     const feeds = db()
       .prepare("SELECT COUNT(*) AS c FROM feeds WHERE active = 1")
@@ -38,6 +42,23 @@ export async function GET() {
       chain,
       auto_publish: s.autoPublish,
       scheduler_disabled: process.env.SCHEDULER_DISABLED === "1",
+      cron_secret_set: !!(process.env.CRON_SECRET ?? "").trim(),
+    };
+
+    // Persistence visibility: is the R2 snapshot enabled, did the last
+    // publish from this instance succeed, and is a snapshot reachable?
+    // (snapshot_reachable=false + enabled=true = R2 creds/endpoint broken:
+    // data will NOT survive instance churn until fixed.)
+    const syncStatus = getDbSyncStatus();
+    const remote = await getRemoteSnapshotMeta();
+    out.db_sync = {
+      enabled: syncStatus.enabled,
+      last_publish_ok: syncStatus.last_publish_ok,
+      last_publish_at: syncStatus.last_publish_at,
+      last_publish_error: syncStatus.last_publish_error,
+      snapshot_reachable: syncStatus.enabled ? remote.reachable : null,
+      snapshot_at: remote.meta?.at ?? null,
+      snapshot_bytes: remote.meta?.bytes ?? null,
     };
     out.ok = true;
     out.ms = Date.now() - t0;

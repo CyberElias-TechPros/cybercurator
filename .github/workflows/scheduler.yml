@@ -1,7 +1,12 @@
 name: Scheduler (Cron)
 
-# External scheduler: POSTs hourly to /api/run with the admin bearer
-# token. Note GitHub-hosted cron is best-effort and can be delayed.
+# Primary hourly trigger for the feed engine: POSTs to /api/run with the
+# admin bearer token. Note GitHub-hosted cron is best-effort and can be
+# delayed or dropped — the guaranteed floor is the Vercel daily cron
+# (/api/cron/run, see vercel.json), and every failure here is LOUD:
+# each failure path emits a ::error:: annotation (HTTP code + response
+# excerpt, or which secret is missing) so the reason is visible on the
+# run without downloading logs.
 on:
   schedule:
     - cron: '0 * * * *'
@@ -16,22 +21,35 @@ jobs:
           SITE: ${{ secrets.NEXT_PUBLIC_SITE_URL }}
           TOKEN: ${{ secrets.ADMIN_TOKEN }}
         run: |
+          fail() {
+            title="$1"; detail="$2"
+            {
+              echo "### Scheduler ping FAILED — $title"
+              echo "$detail"
+            } >> "$GITHUB_STEP_SUMMARY"
+            enc=$(printf '%s' "$detail" | sed 's/%/%25/g' | sed ':a;N;$!ba;s/\n/%0A/g')
+            echo "::error title=Scheduler ping failed::$enc"
+            exit 1
+          }
           if [ -z "$SITE" ]; then
-            echo "NEXT_PUBLIC_SITE_URL secret is not set — skipping ping"
-            exit 0
+            fail "NEXT_PUBLIC_SITE_URL secret is not set" "Set the repo secret NEXT_PUBLIC_SITE_URL=https://www.freegameplay.site (Settings > Secrets and variables > Actions), matching the Vercel env var of the same name."
           fi
           if [ -z "$TOKEN" ]; then
-            echo "ADMIN_TOKEN secret is not set — /api/run requires auth, cannot ping"
-            exit 1
+            fail "ADMIN_TOKEN secret is not set" "Set the repo secret ADMIN_TOKEN to exactly the same value as the ADMIN_TOKEN env var in Vercel (Project > Settings > Environment Variables)."
           fi
           code=$(curl -s --max-time 600 -o response.json -w '%{http_code}' -X POST "$SITE/api/run" \
             -H "Content-Type: application/json" \
             -H "Authorization: Bearer $TOKEN" \
-            -d '{}')
-          head -c 500 response.json; echo
-          if [ "$code" -ge 200 ] && [ "$code" -lt 300 ]; then
+            -d '{}') || code="curl-error"
+          body=$(head -c 400 response.json 2>/dev/null || true)
+          if [ "$code" -ge 200 ] && [ "$code" -lt 300 ] 2>/dev/null; then
             echo "Scheduler ping OK (HTTP $code)"
+            {
+              echo "### Scheduler ping OK (HTTP $code)"
+              echo '```json'
+              echo "$body"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
           else
-            echo "Scheduler ping FAILED (HTTP $code)"
-            exit 1
+            fail "HTTP $code from POST $SITE/api/run" "HTTP $code. Body: $body (401 = ADMIN_TOKEN secret does not match Vercel; 503 on health = app unhealthy; curl-error = network reachability)."
           fi
