@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { PostRow } from "@/lib/db";
+import { imageSrcSet } from "@/lib/utils";
 
 /** Deterministic highlighter rotation per category (mint → cobalt → amber → rose). */
 const PILL_CYCLE = ["pill-mint", "pill-cobalt", "pill-amber", "pill-rose"] as const;
@@ -42,6 +43,7 @@ export function PostCard({ post, featured = false }: { post: PostRow; featured?:
   const href = `/post/${post.published_slug ?? post.id}`;
   const date = fmtDate(post.published_at);
   const metaBits = [date, post.read_minutes ? `${post.read_minutes} MIN READ` : null].filter(Boolean);
+  const srcSet = imageSrcSet(post.og_image_640, post.og_image_1280);
 
   if (featured) {
     return (
@@ -52,9 +54,12 @@ export function PostCard({ post, featured = false }: { post: PostRow; featured?:
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={post.og_image}
+                srcSet={srcSet}
+                sizes="(min-width: 640px) 40vw, 100vw"
                 alt=""
                 className="absolute inset-0 h-full w-full object-cover transition duration-300 group-hover:scale-[1.03]"
-                loading="lazy"
+                loading="eager"
+                fetchPriority="high"
                 decoding="async"
               />
             </Link>

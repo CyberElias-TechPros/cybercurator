@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import Link from "next/link";
 import { headers } from "next/headers";
 import { db, type PostRow } from "@/lib/db";
-import { sanitizeHtml, siteBaseUrl, stringifyJsonLd, isBotUserAgent } from "@/lib/utils";
+import { sanitizeHtml, siteBaseUrl, stringifyJsonLd, isBotUserAgent, imageSrcSet } from "@/lib/utils";
 import { Header } from "@/components/Header";
 import { Footer } from "@/components/Footer";
 import { categoryPillClass, monogram } from "@/components/PostCard";
@@ -177,6 +177,7 @@ export default async function PostPage({ params }: { params: Promise<Params> }) 
     .all(post.id, post.category ?? "", post.feed_id) as unknown as PostRow[];
 
   const jsonLd = postJsonLd(post);
+  const heroSrcSet = imageSrcSet(post.og_image_640, post.og_image_1280);
   const sourceSafe = safeHttpUrl(post.source_url);
   const sourceHost = (() => { try { return sourceSafe ? new URL(sourceSafe).hostname : null; } catch { return null; } })();
   const publishedLabel = post.published_at
@@ -262,9 +263,12 @@ export default async function PostPage({ params }: { params: Promise<Params> }) 
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={post.og_image}
+                srcSet={heroSrcSet}
+                sizes="(max-width: 1280px) 100vw, 1280px"
                 alt={post.title}
                 className="max-h-[440px] w-full object-cover"
                 loading="eager"
+                fetchPriority="high"
                 decoding="async"
                 itemProp="image"
               />

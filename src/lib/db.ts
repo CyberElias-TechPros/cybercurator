@@ -224,6 +224,8 @@ function migrate(database: DbLike) {
     }
   };
   addPostColumn("v4_post_view_count", "view_count", "ALTER TABLE posts ADD COLUMN view_count INTEGER NOT NULL DEFAULT 0;");
+  addPostColumn("v5_post_og_image_640", "og_image_640", "ALTER TABLE posts ADD COLUMN og_image_640 TEXT;");
+  addPostColumn("v6_post_og_image_1280", "og_image_1280", "ALTER TABLE posts ADD COLUMN og_image_1280 TEXT;");
   database.exec(`CREATE INDEX IF NOT EXISTS idx_posts_views ON posts(status, view_count DESC);`);
 }
 
@@ -256,6 +258,8 @@ export interface PostRow {
   excerpt_text: string | null;
   category: string | null;
   og_image: string | null;
+  og_image_640: string | null;
+  og_image_1280: string | null;
   media_json: string | null;
   status: string;
   llm_provider: string | null;

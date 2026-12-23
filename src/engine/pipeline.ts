@@ -4,7 +4,7 @@ import { escapeHtml, sanitizeHtml, wordCount, readingTime, slugify, uniqueSlug, 
 import { sha256 } from "@/lib/crypto";
 import { readResponseBufferCapped, safeFetch } from "@/lib/ssrf";
 import { detectNearDup } from "@/lib/dedupe-near";
-import { uploadMedia } from "@/lib/media";
+import { uploadMedia, makeWebpVariants } from "@/lib/media";
 import { publishDbSnapshot, ensureDbReady } from "@/lib/db-sync";
 import { sendAlert } from "./alerts";
 import { fetchFeed } from "./feeds";
@@ -40,7 +40,7 @@ async function localizeImages(
   postTitle: string,
   feedName: string,
   sourceUrl: string | null = null
-): Promise<{ html: string; ogImage: string | null; media: { url: string; bytes: number; mime: string }[] }> {
+): Promise<{ html: string; ogImage: string | null; ogVariants: { w: number; url: string }[]; media: { url: string; bytes: number; mime: string }[] }> {
   const media: { url: string; bytes: number; mime: string }[] = [];
   const slug = slugify(postTitle, 60);
   const keyPrefix = `${slugify(feedName, 30)}/${slug}`;
@@ -58,10 +58,12 @@ async function localizeImages(
     }
   };
 
-  const rewriteSrc = async (src: string): Promise<string | null> => {
+  const rewriteSrc = async (
+    src: string
+  ): Promise<{ url: string; variants: { w: number; url: string }[] } | null> => {
     if (!src) return null;
     const abs = resolveUrl(src);
-    if (!abs || abs.startsWith("/media/")) return src.startsWith("/media/") ? src : null;
+    if (!abs || abs.startsWith("/media/")) return src.startsWith("/media/") ? { url: src, variants: [] } : null;
     try {
       // SSRF-guarded fetch: media URLs come from third-party content.
       const res = await safeFetch(abs, {
@@ -83,7 +85,19 @@ async function localizeImages(
       const digest = sha256(buf.toString("binary")).slice(0, 20);
       const stored = await uploadMedia(new Uint8Array(buf).buffer as ArrayBuffer, mime, `${keyPrefix}/${digest}.${ext}`);
       media.push({ url: stored.url, bytes: stored.bytes, mime: stored.mime });
-      return stored.url;
+      const variants: { w: number; url: string }[] = [];
+      if (mime !== "image/gif") {
+        try {
+          const vm = await makeWebpVariants(new Uint8Array(buf).buffer as ArrayBuffer, [640, 1280]);
+          for (const [w, vb] of vm) {
+            const vstored = await uploadMedia(vb, "image/webp", `${keyPrefix}/${digest}-${w}.webp`);
+            variants.push({ w, url: vstored.url });
+          }
+        } catch {
+          // Variants are progressive enhancement — never fail localization.
+        }
+      }
+      return { url: stored.url, variants };
     } catch {
       return null;
     }
@@ -93,18 +107,34 @@ async function localizeImages(
   const matches = [...out.matchAll(/<img([^>]*)src=["']([^"']+)["']([^>]*)>/gi)];
   for (const m of matches) {
     const src = m[2];
-    const newSrc = await rewriteSrc(src);
-    if (newSrc) {
-      out = out.replace(m[0], `<img${m[1]}src="${newSrc}"${m[3]}>`);
+    const rewritten = await rewriteSrc(src);
+    if (rewritten) {
+      let pre = m[1];
+      let post = m[3];
+      let extra = "";
+      if (rewritten.variants.length > 0) {
+        // Our generated variants supersede any publisher-supplied srcset/sizes.
+        const strip = (a: string) => a.replace(/\s(?:srcset|sizes)\s*=\s*(?:"[^"]*"|'[^']*')/gi, "");
+        pre = strip(pre);
+        post = strip(post);
+        const ss = rewritten.variants.map((v) => `${v.url} ${v.w}w`).join(", ");
+        extra += ` srcset="${ss}" sizes="(max-width: 768px) 100vw, 768px"`;
+      }
+      if (!/\bloading\s*=/i.test(pre + post)) extra += ` loading="lazy"`;
+      out = out.replace(m[0], `<img${pre}src="${rewritten.url}"${extra}${post}>`);
     }
   }
 
   let newOg = ogImage;
+  let ogVariants: { w: number; url: string }[] = [];
   if (newOg && !newOg.startsWith("/media/")) {
     const r = await rewriteSrc(newOg);
-    if (r) newOg = r;
+    if (r) {
+      newOg = r.url;
+      ogVariants = r.variants;
+    }
   }
-  return { html: out, ogImage: newOg, media };
+  return { html: out, ogImage: newOg, ogVariants, media };
 }
 
 /**
@@ -202,7 +232,7 @@ export async function processPost(postId: number): Promise<"ready" | "published"
 
     d.prepare(
       `UPDATE posts SET
-         title = ?, content_html = ?, og_image = ?, media_json = ?,
+         title = ?, content_html = ?, og_image = ?, og_image_640 = ?, og_image_1280 = ?, media_json = ?,
          excerpt_text = ?, word_count = ?, read_minutes = ?,
          status = ?, llm_provider = ?, error = NULL, updated_at = ?
        WHERE id = ?`
@@ -210,6 +240,8 @@ export async function processPost(postId: number): Promise<"ready" | "published"
       spun.title,
       fullBody,
       localized.ogImage,
+      localized.ogVariants.find((v) => v.w === 640)?.url ?? null,
+      localized.ogVariants.find((v) => v.w === 1280)?.url ?? null,
       JSON.stringify(localized.media),
       htmlToExcerpt(fullBody),
       wordCnt,

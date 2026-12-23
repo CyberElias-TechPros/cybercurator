@@ -31,7 +31,7 @@ const nextConfig: NextConfig = {
   // Native modules must never be bundled: keep better-sqlite3 (Vercel
   // prebuilt) external; node:sqlite is a runtime builtin resolved at load
   // time via createRequire.
-  serverExternalPackages: ["better-sqlite3"],
+  serverExternalPackages: ["better-sqlite3", "sharp"],
   // NOTE: next/image is intentionally unused (plain <img> tags hotlink
   // publisher media until localized). Allowing `remotePatterns: ** ` here
   // would turn the image optimizer into an open SSRF/proxy, so it stays off.
