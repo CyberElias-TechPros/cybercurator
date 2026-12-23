@@ -31,7 +31,11 @@ Ollama/custom), media localized to R2/local, and published to the blog.
 - `docs/zero-cost.md` — the $0 deployment matrix (Vercel + R2,
   GitHub Actions cron, self-host) and how state survives serverless.
 - `.github/workflows/scheduler.yml` — free GitHub Actions hourly cron
-  pinging `/api/run` (Bearer `ADMIN_TOKEN` accepted).
+  pinging `/api/run` (Bearer `ADMIN_TOKEN` accepted). Every failure
+  emits a `::error::` annotation with the HTTP code + body excerpt (or
+  which repo secret is missing) — check the run's annotations first
+  when the engine "isn't running". Fallback floor: Vercel daily cron
+  → `/api/cron/run` (Bearer `CRON_SECRET`, or `ADMIN_TOKEN`).
 - `.github/workflows/uptime.yml` — external probe every 10 min of
   `/api/health` + home + RSS; failures open an "Uptime check failed" issue.
 - `public/sw.js` — service worker (network-first pages w/ offline
@@ -42,8 +46,9 @@ Ollama/custom), media localized to R2/local, and published to the blog.
   tables, `/api/apps*` admin APIs, `/admin/apps` quarantine review.
   No public catalogue or downloads until
   `docs/skills/27-store-v2-gate.md` is signed off.
-- `vercel.json` — function `maxDuration`s only (no crons — scheduling
-  is external/self-hosted, see invariant 7).
+- `vercel.json` — function `maxDuration`s + ONE daily cron
+  (`/api/cron/run`, 06:00 UTC — the Hobby-plan ceiling; hourly cadence
+  stays with GitHub Actions, see the scheduler bullet above).
 - `docs/skills/` — **24 expert-skill playbooks** (SRE, security, data, API,
   a11y, perf, testing, CI/CD, observability, cost, RSS, extraction, LLM,
   curation, media, SEO/AEO, scheduling, secrets, compliance, docs, release,
