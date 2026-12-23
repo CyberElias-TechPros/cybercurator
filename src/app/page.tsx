@@ -22,6 +22,13 @@ const BENEFITS = [
   { no: "04", title: "Free, always", text: "Free to read, forever. Take the RSS feed with you and never miss a drop." },
 ];
 
+function fmtBytes(bytes: number | null): string {
+  if (bytes == null) return "—";
+  if (bytes >= 1_048_576) return `${(bytes / 1_048_576).toFixed(1)} MB`;
+  if (bytes >= 1024) return `${(bytes / 1024).toFixed(0)} KB`;
+  return `${bytes} B`;
+}
+
 export default async function Home({
   searchParams,
 }: {
@@ -81,6 +88,34 @@ export default async function Home({
        ORDER BY view_count DESC, published_at DESC LIMIT 5`
     )
     .all() as unknown as { published_slug: string; title: string; view_count: number }[];
+
+  // Catalogue strip (store v2 phase 2): latest operator-approved apps
+  // that carry a hosted binary, newest version uploads first.
+  const catalogueStrip = d
+    .prepare(
+      `SELECT a.id AS app_id, a.package_name, a.title, a.developer, a.category,
+              v.id AS vid, v.version_name, v.version_code, v.size_bytes, v.storage_key
+       FROM apps a
+       JOIN app_versions v ON v.id = (
+         SELECT id FROM app_versions
+         WHERE app_id = a.id AND status = 'approved'
+         ORDER BY version_code DESC LIMIT 1
+       )
+       WHERE v.storage_key IS NOT NULL
+       ORDER BY v.created_at DESC LIMIT 6`
+    )
+    .all() as unknown as {
+      app_id: number;
+      package_name: string;
+      title: string;
+      developer: string | null;
+      category: string | null;
+      vid: number;
+      version_name: string | null;
+      version_code: number;
+      size_bytes: number | null;
+      storage_key: string | null;
+    }[];
 
   const isFiltered = !!(q?.trim() || category || provider) || sortAsc || safePage > 1;
   const [featured, ...rest] = published;
@@ -367,6 +402,45 @@ export default async function Home({
                   </section>
                 );
               })}
+
+            {!isFiltered && catalogueStrip.length > 0 && (
+              <section className="mt-14" aria-label="Latest APK downloads">
+                <div className="flex flex-wrap items-end justify-between gap-2 border-b border-[var(--border)] pb-3">
+                  <div>
+                    <p className="eyebrow">APK catalogue</p>
+                    <h2 className="font-display mt-1 text-[clamp(1.6rem,3.5vw,2.3rem)] font-bold uppercase leading-none">
+                      Latest APK downloads
+                    </h2>
+                  </div>
+                  <Link href="/apps" className="mono-label transition hover:text-[var(--accent)]">
+                    Browse all downloads →
+                  </Link>
+                </div>
+                <div className="mt-6 grid grid-cols-1 gap-5 sm:grid-cols-2">
+                  {catalogueStrip.map((a) => (
+                    <div key={a.app_id} className="glass card-hover p-5">
+                      <Link
+                        href={`/apps/${encodeURIComponent(a.package_name)}`}
+                        className="font-display text-xl font-bold uppercase leading-tight transition hover:text-[var(--accent)]"
+                      >
+                        {a.title}
+                      </Link>
+                      <p className="mt-1 truncate font-mono text-xs text-[var(--text-dim)]">{a.package_name}</p>
+                      <p className="mt-2 text-sm text-[var(--text-dim)]">
+                        Version {a.version_name ?? a.version_code} · {fmtBytes(a.size_bytes)}
+                        {a.developer ? ` · ${a.developer}` : ""}
+                      </p>
+                      <a
+                        href={`/api/apps/${a.app_id}/versions/${a.vid}/download`}
+                        className="btn btn-primary btn-pill btn-sm mt-4 inline-flex"
+                      >
+                        Download APK
+                      </a>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )}
 
             {!isFiltered && (
               <section id="why-apk-vault" className="mt-14 scroll-mt-28">

@@ -5,7 +5,7 @@ import Link from "next/link";
 export const metadata = {
   title: "Privacy Policy",
   description:
-    "How APK Vault handles visitor data: no accounts, no tracking cookies, anonymous aggregate read counts, and full source credit.",
+    "How APK Vault handles visitor data: no accounts, Google AdSense advertising disclosure, anonymous aggregate read counts, and full source credit.",
 };
 
 export default function PrivacyPage() {
@@ -30,10 +30,10 @@ export default function PrivacyPage() {
               in plain language, what data exists when you read it — and what does not.
             </p>
 
-            <h2>Readers: no accounts, no tracking</h2>
+            <h2>Readers: no accounts</h2>
             <ul>
               <li>You do not need an account to read APK Vault, and we do not ask for your name or email address.</li>
-              <li>We set no advertising or analytics tracking cookies.</li>
+              <li>We set no first-party tracking cookies of our own. Advertising is served by Google AdSense — see the next section.</li>
               <li>Your light/dark theme choice is stored only in your own browser (local storage) and is never sent to us.</li>
               <li>We keep anonymous, aggregate read counts per story (for example, to show what is popular). These counts store no IP addresses, device identifiers, or user profiles.</li>
             </ul>
@@ -50,6 +50,20 @@ export default function PrivacyPage() {
               The site operator signs in to a private admin area using a strictly-necessary session cookie.
               Reader browsers never receive this cookie, and there is no public registration.
             </p>
+
+            <h2>Advertising &amp; cookies (Google AdSense)</h2>
+            <p>
+              APK Vault runs advertisements served by Google AdSense to keep the site free. When an ad
+              loads, Google and its partners may set cookies or use similar technologies (such as web
+              beacons and device identifiers) to serve ads based on your prior visits to this and other
+              websites, measure ad performance, and — where required by law — only with your consent.
+            </p>
+            <ul>
+              <li>Google uses advertising cookies to serve personalized ads based on your visits to this site and other sites on the internet.</li>
+              <li>You can opt out of personalized advertising at <a href="https://www.google.com/settings/ads" rel="noopener">google.com/settings/ads</a>, or learn how Google and its partners use data at <a href="https://policies.google.com/technologies/ads" rel="noopener">policies.google.com/technologies/ads</a>.</li>
+              <li>Visitors in regions that require it (such as the EEA and UK) are shown a consent prompt before personalized ads load, and can change their choice at any time.</li>
+              <li>We hold no reader identities and sell none. Ad partners receive only the technical data their systems collect during ad delivery, under Google&apos;s policies.</li>
+            </ul>
 
             <h2>External publishers</h2>
             <p>
@@ -69,6 +83,7 @@ export default function PrivacyPage() {
             <ul>
               <li>Read without an account — always.</li>
               <li>Clear your browser storage at any time to reset your theme choice.</li>
+              <li>Block or clear third-party cookies in your browser settings to stop ad personalization.</li>
               <li>Because we hold no reader accounts or profiles, there is no reader data to export or delete.</li>
             </ul>
 

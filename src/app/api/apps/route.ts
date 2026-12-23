@@ -7,8 +7,8 @@ import { NextResponse } from "next/server";
 export const dynamic = "force-dynamic";
 
 // GET /api/apps (admin) — catalogue registry with versions.
-// Phase 1 is internal only: no public catalogue until the store-v2
-// legal gate is signed off (docs/skills/27-store-v2-gate.md).
+// (Public catalogue lives at /apps; the doc-27 legal gate was waived by
+// the owner on 2026-12-23 — see docs/skills/27-store-v2-gate.md §6.)
 export async function GET(req: Request) {
   if (!isAuthed(req)) return err(401, "Not authenticated");
   const d = db();

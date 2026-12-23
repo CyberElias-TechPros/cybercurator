@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 
 const inputCls =
@@ -105,7 +105,7 @@ export function AddVersionForm({ appId }: { appId: number }) {
     <form onSubmit={submit} className="glass grid gap-3 p-5 sm:grid-cols-2">
       <input className={inputCls} placeholder="Version name (e.g. 1.2.3)" value={versionName} onChange={(e) => setVersionName(e.target.value)} />
       <input className={inputCls} placeholder="Version code (integer, required)" inputMode="numeric" value={versionCode} onChange={(e) => setVersionCode(e.target.value)} required />
-      <input className={inputCls} placeholder="SHA-256 (64 hex, optional in phase 1)" value={sha256} onChange={(e) => setSha256(e.target.value)} />
+      <input className={inputCls} placeholder="SHA-256 (64 hex, optional)" value={sha256} onChange={(e) => setSha256(e.target.value)} />
       <input className={inputCls} placeholder="Size bytes (optional)" inputMode="numeric" value={sizeBytes} onChange={(e) => setSizeBytes(e.target.value)} />
       <input className={inputCls} placeholder="Min SDK (optional)" inputMode="numeric" value={minSdk} onChange={(e) => setMinSdk(e.target.value)} />
       <input className={inputCls} placeholder="Source URL (optional)" value={sourceUrl} onChange={(e) => setSourceUrl(e.target.value)} />
@@ -117,6 +117,102 @@ export function AddVersionForm({ appId }: { appId: number }) {
         {error && <span className="text-sm text-red-400">{error}</span>}
       </div>
     </form>
+  );
+}
+
+/**
+ * Binary intake (store v2 phase 2): the browser PUTs the APK straight to
+ * R2 using a short-lived presigned URL (serverless request bodies are far
+ * too small for APKs), then asks the server to HEAD-verify + attach it.
+ * The version stays `quarantined` until the operator approves it.
+ * Requires the R2 bucket CORS policy to allow PUT from this origin.
+ */
+export function BinaryUpload({
+  appId,
+  versionId,
+  hasBinary,
+  fileName,
+}: {
+  appId: number;
+  versionId: number;
+  hasBinary: boolean;
+  fileName: string | null;
+}) {
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+  const [done, setDone] = useState<string | null>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const inputId = `apk-upload-${versionId}`;
+
+  const onFile = (file: File | undefined) => {
+    if (!file) return;
+    start(async () => {
+      setError(null);
+      setDone(null);
+      try {
+        const beginRes = await fetch(`/api/apps/${appId}/versions/${versionId}/upload`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "begin" }),
+        });
+        const begin = (await beginRes.json().catch(() => null)) as {
+          url?: string;
+          key?: string;
+          error?: string;
+        } | null;
+        if (!beginRes.ok || !begin?.url || !begin?.key)
+          throw new Error(begin?.error ?? `Upload init failed (${beginRes.status})`);
+        const put = await fetch(begin.url, { method: "PUT", body: file });
+        if (!put.ok)
+          throw new Error(
+            `Direct upload failed (${put.status}). Check that the R2 bucket CORS policy allows PUT from this site.`
+          );
+        const doneRes = await fetch(`/api/apps/${appId}/versions/${versionId}/upload`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action: "complete",
+            storageKey: begin.key,
+            fileName: file.name,
+            sizeBytes: file.size,
+          }),
+        });
+        const doneJson = (await doneRes.json().catch(() => null)) as { error?: string } | null;
+        if (!doneRes.ok) throw new Error(doneJson?.error ?? `Finalize failed (${doneRes.status})`);
+        setDone(`Attached ${file.name} — quarantined until you approve it.`);
+        router.refresh();
+      } catch (e) {
+        setError((e as Error).message);
+      }
+    });
+  };
+
+  return (
+    <span className="inline-flex items-center gap-2">
+      <label
+        htmlFor={inputId}
+        className="cursor-pointer rounded bg-[var(--surface-2)] px-2.5 py-1 text-xs text-[var(--text)] transition hover:bg-[var(--border)]"
+      >
+        {pending ? "Uploading…" : hasBinary ? `Replace APK (${fileName ?? "attached"})` : "Attach APK"}
+      </label>
+      <input
+        ref={inputRef}
+        id={inputId}
+        type="file"
+        accept=".apk,application/vnd.android.package-archive"
+        aria-label={`Attach APK binary for version ${versionId}`}
+        className="sr-only"
+        disabled={pending}
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          e.target.value = "";
+          onFile(f);
+        }}
+      />
+      {done && <span className="text-xs text-emerald-400">{done}</span>}
+      {error && <span className="max-w-[220px] text-xs text-red-400">{error}</span>}
+    </span>
   );
 }
 

@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { db, type AppRow, type AppVersionRow } from "@/lib/db";
 import { requireAdmin } from "@/lib/admin-guard";
 import { formatRelative } from "@/lib/utils";
-import { AddVersionForm, VersionActions } from "../actions";
+import { AddVersionForm, BinaryUpload, VersionActions } from "../actions";
 
 export const dynamic = "force-dynamic";
 
@@ -49,7 +49,8 @@ export default async function AdminAppDetailPage({
       {app.summary && <p className="mt-2 max-w-2xl text-sm text-[var(--text-dim)]">{app.summary}</p>}
       <p className="mt-1 text-xs text-[var(--text-dim)]">
         Registered {formatRelative(app.created_at)} · structural validation only — not malware
-        scanning (phase 1)
+        scanning. Attached binaries stay quarantined until you approve them; approval publishes
+        the version to the public catalogue.
       </p>
 
       <h2 className="mt-8 mb-3 text-sm font-semibold tracking-widest text-[var(--text-dim)] uppercase">
@@ -77,6 +78,7 @@ export default async function AdminAppDetailPage({
                 {fmtSize(v.size_bytes)}
                 {v.min_sdk != null ? ` · min SDK ${v.min_sdk}` : ""}
                 {v.sha256 ? ` · sha256 ${v.sha256.slice(0, 12)}…` : " · no hash recorded"}
+                {v.file_name ? ` · ${v.file_name}` : ""}
                 {` · ${formatRelative(v.created_at)}`}
               </p>
               {v.source_url && (
@@ -84,8 +86,16 @@ export default async function AdminAppDetailPage({
               )}
               {v.notes && <p className="mt-0.5 text-xs text-[var(--text-dim)]">{v.notes}</p>}
             </div>
-            <span className="flex flex-none items-center gap-3">
+            <span className="flex flex-none flex-wrap items-center gap-3">
               {statusPill(v.status)}
+              {v.status === "quarantined" && (
+                <BinaryUpload
+                  appId={app.id}
+                  versionId={v.id}
+                  hasBinary={!!v.storage_key}
+                  fileName={v.file_name}
+                />
+              )}
               <VersionActions versionId={v.id} status={v.status} />
             </span>
           </div>

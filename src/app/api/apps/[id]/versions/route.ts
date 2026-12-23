@@ -7,9 +7,9 @@ import { NextResponse } from "next/server";
 export const dynamic = "force-dynamic";
 
 // POST /api/apps/[id]/versions (admin) — register a version into quarantine.
-// Phase 1 is metadata-only: binaries are NOT uploaded or served (see
-// docs/skills/27-store-v2-gate.md). Status is always forced to
-// 'quarantined' here; only an operator review can approve/reject.
+// Metadata intake only; binaries attach afterwards via the presigned-R2
+// upload route ([vid]/upload). Status is always forced to 'quarantined'
+// here; only an operator review can approve/reject.
 export async function POST(req: Request, ctx: { params: Promise<{ id: string }> }) {
   if (!isAuthed(req)) return err(401, "Not authenticated");
   const { id: idStr } = await ctx.params;

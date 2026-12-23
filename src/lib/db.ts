@@ -186,9 +186,9 @@ function migrate(database: DbLike) {
     );
     CREATE INDEX IF NOT EXISTS idx_error_events_time ON error_events(created_at DESC);
 
-    -- Store v2 catalogue (phase 1: internal registry + quarantine only.
-    -- No public pages or downloads until docs/skills/27-store-v2-gate.md
-    -- is signed off.)
+    -- Store v2 catalogue. Phase 1: internal registry + quarantine.
+    -- Phase 2 (owner waived the doc-27 legal gate 2026-12-23): public
+    -- catalogue pages + hosted binaries for operator-approved versions.
     CREATE TABLE IF NOT EXISTS apps (
       id            INTEGER PRIMARY KEY AUTOINCREMENT,
       package_name  TEXT NOT NULL UNIQUE,
@@ -207,6 +207,8 @@ function migrate(database: DbLike) {
       size_bytes    INTEGER,
       sha256        TEXT,
       min_sdk       INTEGER,
+      storage_key   TEXT,
+      file_name     TEXT,
       status        TEXT NOT NULL DEFAULT 'quarantined'
                     CHECK (status IN ('quarantined', 'approved', 'rejected')),
       source_url    TEXT,
@@ -259,6 +261,22 @@ function migrate(database: DbLike) {
   addPostColumn("v5_post_og_image_640", "og_image_640", "ALTER TABLE posts ADD COLUMN og_image_640 TEXT;");
   addPostColumn("v6_post_og_image_1280", "og_image_1280", "ALTER TABLE posts ADD COLUMN og_image_1280 TEXT;");
   database.exec(`CREATE INDEX IF NOT EXISTS idx_posts_views ON posts(status, view_count DESC);`);
+
+  const appVersionColumns = new Set(
+    (database.prepare("PRAGMA table_info(app_versions)").all() as { name: string }[]).map((r) => r.name)
+  );
+  const addAppVersionColumn = (id: string, column: string, sql: string) => {
+    if (applied.has(id) || appVersionColumns.has(column)) return;
+    try {
+      database.exec(sql);
+      database.prepare("INSERT INTO schema_migrations (id, applied_at) VALUES (?, ?)").run(id, Date.now());
+      appVersionColumns.add(column);
+    } catch (e) {
+      console.warn(`[db] migration ${id} skipped: ${(e as Error).message}`);
+    }
+  };
+  addAppVersionColumn("v7_app_version_storage_key", "storage_key", "ALTER TABLE app_versions ADD COLUMN storage_key TEXT;");
+  addAppVersionColumn("v8_app_version_file_name", "file_name", "ALTER TABLE app_versions ADD COLUMN file_name TEXT;");
 }
 
 // ─── Convenience row types ────────────────────────────────────────────────
@@ -324,6 +342,8 @@ export interface AppVersionRow {
   size_bytes: number | null;
   sha256: string | null;
   min_sdk: number | null;
+  storage_key: string | null;
+  file_name: string | null;
   status: string;
   source_url: string | null;
   notes: string | null;

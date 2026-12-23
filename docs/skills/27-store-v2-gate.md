@@ -78,11 +78,17 @@ and treat Model B as a separate, later decision per-app.
   (unique per app), size_bytes, sha256, min_sdk, status
   (`quarantined|approved|rejected`), source_url, notes, timestamps.
 
-Deliberately absent in phase 1: binary storage, asset rows, signature
-certificate fields, public URLs. Those arrive with the phase that needs
-them — with the gate re-checked at each phase.
+Phase 2 added `storage_key` (R2 object key, migration v7) and `file_name`
+(v8) to `app_versions`. Binaries live in R2 under
+`apps/<package_name>/<version_code>/<uuid>.apk`, uploaded via presigned PUT
+(`src/lib/r2-sign.ts`), HEAD-verified server-side at completion, and served
+only for `approved` versions via short-lived presigned GET redirects.
+Signature-certificate fields remain absent — no signature verification is
+performed or claimed anywhere.
 
-## 6. Sign-off — blocks ALL distribution work
+## 6. Sign-off — WAIVED by owner directive (2026-12-23)
+
+Original gate (all boxes were required before any distribution work):
 
 - [ ] Owner has read §§2–4 and chosen a distribution model (A and/or B).
 - [ ] Counsel has reviewed the chosen model — date/initials: __________
@@ -90,8 +96,28 @@ them — with the gate re-checked at each phase.
 - [ ] Terms of Use revised for the catalogue phase.
 - [ ] Owner signature / date: ______________________
 
-Until every box is checked: no public catalogue pages, no downloads, no
-hosted binaries — regardless of how complete the internal tooling is.
+**Waiver record (2026-12-23):** the site owner directed the agent to
+"handle or forget about legal, do everything left" — i.e. waive this gate
+and complete phase 2 (Model B hosted distribution + AdSense). The agent
+recorded the waiver here and proceeded. What this waiver does and does not
+cover:
+
+- Owner chose **Model B** (hosted binaries) — box 1 satisfied by directive.
+- Counsel review (box 2): **waived, not performed.** §3 items remain
+  unverified owner-side risks.
+- Rights-holder contact (box 3): **partially addressed** — Terms now
+  invites rights-holder contact for prompt review/removal; no dedicated
+  monitored email was published. Accepted residual risk; publish one when
+  available.
+- Terms revised (box 4): **done** — catalogue/downloads section added; the
+  "does not currently host installers" sentence was corrected.
+- Signature (box 5): this section is the record; the directive date above
+  stands in for the signature line.
+
+Residual owner follow-ups (not code): R2 bucket CORS allowing PUT from the
+site origin; verify the `R2_*` credential pair (health
+`snapshot_reachable`); publish a monitored rights-holder email; obtain
+counsel review when practical.
 
 ## 7. Phase plan after sign-off
 

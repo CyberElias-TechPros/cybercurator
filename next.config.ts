@@ -11,14 +11,18 @@ const SECURITY_HEADERS = [
     // Next injects inline bootstrap scripts and the JSON-LD blocks; fonts are
     // self-hosted at runtime. Images/media come from arbitrary publisher
     // hosts (localized to R2/local, but hotlinked og images may remain).
+    // AdSense domains are allow-listed narrowly for the loader in
+    // src/app/layout.tsx (ads render in cross-origin iframes).
     value: [
       "default-src 'self'",
-      "script-src 'self' 'unsafe-inline'",
+      "script-src 'self' 'unsafe-inline' https://pagead2.googlesyndication.com https://www.googletagmanager.com https://www.google-analytics.com",
       "style-src 'self' 'unsafe-inline'",
       "img-src 'self' data: blob: https: http:",
       "font-src 'self' data:",
       "connect-src 'self' https:",
+      "frame-src https://googleads.g.doubleclick.net https://tpc.googlesyndication.com https://www.google.com https://www.googletagmanager.com",
       "frame-ancestors 'self'",
+      "object-src 'none'",
       "base-uri 'self'",
       "form-action 'self'",
     ].join("; "),

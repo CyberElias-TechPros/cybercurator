@@ -48,10 +48,15 @@ Ollama/custom), media localized to R2/local, and published to the blog.
   fallback, stale-while-revalidate static/images; /api + /admin never
   cached). Pipeline generates 640/1280 WebP variants via sharp at
   localize time (best-effort, never blocks publishing).
-- Store catalogue (phase 1, internal only): `apps`/`app_versions`
-  tables, `/api/apps*` admin APIs, `/admin/apps` quarantine review.
-  No public catalogue or downloads until
-  `docs/skills/27-store-v2-gate.md` is signed off.
+- Store catalogue (phase 2): `apps`/`app_versions` tables,
+  `/api/apps*` admin APIs, `/admin/apps` quarantine review, public
+  `/apps` catalogue + detail pages, and presigned-R2 binary intake
+  (`src/lib/r2-sign.ts` + `[vid]/upload` route: browser PUTs straight to
+  R2, server HEAD-verifies, operator approval publishes, public
+  downloads are short-lived presigned GET redirects). The doc-27 legal
+  gate was waived by the owner on 2026-12-23 (see
+  `docs/skills/27-store-v2-gate.md` §6). AdSense: `public/ads.txt` +
+  loader in `layout.tsx` head; CSP allow-lists live in `next.config.ts`.
 - `src/lib/categories.ts` — vertical taxonomy (Android Games /
   Android Apps / Game Blog): maps free-text stored categories to
   verticals for homepage sections, header/footer nav, and curated
