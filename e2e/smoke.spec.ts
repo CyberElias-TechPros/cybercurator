@@ -88,6 +88,7 @@ test("service worker activates and serves cached page offline", async ({ page })
       { timeout: 15_000 }
     )
     .toBe("activated");
+  await page.reload(); // controlled navigation: SW caches the home page
   await page.context().setOffline(true);
   await page.reload();
   await expect(page.getByRole("heading", { level: 1 })).toContainText(/APKs/i);

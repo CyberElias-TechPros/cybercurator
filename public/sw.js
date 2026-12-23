@@ -22,6 +22,10 @@ self.addEventListener("install", (event) => {
     (async () => {
       const cache = await caches.open(PAGE_CACHE);
       await cache.add(OFFLINE_URL).catch(() => {});
+      // Precache the home shell so an installed PWA launches offline even
+      // before its first controlled navigation. Network-first still wins
+      // whenever the device is online.
+      await cache.add("/").catch(() => {});
       await self.skipWaiting();
     })()
   );
