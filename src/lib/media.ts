@@ -78,11 +78,14 @@ function localPut(bytes: ArrayBuffer, key: string, mime: string) {
 
 // --- R2 / S3 SigV4 ------------------------------------------------------
 function r2Credentials() {
-  const endpoint = process.env.R2_ENDPOINT || "";
-  const bucket = process.env.R2_BUCKET;
-  const accessKeyId = process.env.R2_ACCESS_KEY_ID;
-  const secret = process.env.R2_SECRET_ACCESS_KEY;
-  const publicBase = process.env.R2_PUBLIC_BASE || "";
+  // Trim defensively: a trailing space/newline from a dashboard paste
+  // silently breaks SigV4 (403 SignatureDoesNotMatch) even with a
+  // correct key pair.
+  const endpoint = process.env.R2_ENDPOINT?.trim() || "";
+  const bucket = process.env.R2_BUCKET?.trim();
+  const accessKeyId = process.env.R2_ACCESS_KEY_ID?.trim();
+  const secret = process.env.R2_SECRET_ACCESS_KEY?.trim();
+  const publicBase = process.env.R2_PUBLIC_BASE?.trim() || "";
   if (!endpoint || !bucket || !accessKeyId || !secret) {
     throw new Error("R2 credentials missing (R2_ENDPOINT, R2_BUCKET, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY)");
   }

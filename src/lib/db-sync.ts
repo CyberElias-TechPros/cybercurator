@@ -103,7 +103,7 @@ export function dbSyncEnabled(): boolean {
   if (flag === "1") return true;
   if (flag === "0") return false;
   // Auto: enabled on serverless deployments where R2 is the source of truth.
-  const hasCreds = !!(process.env.R2_ENDPOINT && process.env.R2_BUCKET && process.env.R2_ACCESS_KEY_ID && process.env.R2_SECRET_ACCESS_KEY);
+  const hasCreds = !!(process.env.R2_ENDPOINT?.trim() && process.env.R2_BUCKET?.trim() && process.env.R2_ACCESS_KEY_ID?.trim() && process.env.R2_SECRET_ACCESS_KEY?.trim());
   if (process.env.VERCEL && hasCreds) return true;
   return false;
 }
@@ -243,7 +243,7 @@ export interface DbSyncStatus {
 
 export function getDbSyncStatus(): DbSyncStatus {
   let snapshotHost: string | null = null;
-  const ep = process.env.R2_ENDPOINT ?? "";
+  const ep = process.env.R2_ENDPOINT?.trim() ?? "";
   if (ep) {
     try {
       snapshotHost = new URL(ep).host;
@@ -295,10 +295,13 @@ export async function getRemoteSnapshotMeta(
 // ─── R2 SigV4 (shared credential shape with media.ts) ────────────────────
 
 function r2Credentials() {
-  const endpoint = process.env.R2_ENDPOINT;
-  const bucket = process.env.R2_BUCKET;
-  const accessKeyId = process.env.R2_ACCESS_KEY_ID;
-  const secret = process.env.R2_SECRET_ACCESS_KEY;
+  // Trim defensively: a trailing space/newline from a dashboard paste
+  // silently breaks SigV4 (403 SignatureDoesNotMatch) even with a
+  // correct key pair.
+  const endpoint = process.env.R2_ENDPOINT?.trim();
+  const bucket = process.env.R2_BUCKET?.trim();
+  const accessKeyId = process.env.R2_ACCESS_KEY_ID?.trim();
+  const secret = process.env.R2_SECRET_ACCESS_KEY?.trim();
   if (!endpoint || !bucket || !accessKeyId || !secret) {
     throw new Error("R2 credentials missing (R2_ENDPOINT, R2_BUCKET, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY)");
   }
