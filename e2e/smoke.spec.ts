@@ -139,7 +139,7 @@ test("verticals: homepage cards link to curated games category with seed story",
   await expect(page.getByRole("link", { name: /Android Games/i }).first()).toBeVisible();
   await page.goto("/category/android-games");
   await expect(page.getByRole("heading", { name: /Android Games/i })).toBeVisible();
-  await expect(page.getByText("E2E Seed Story")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "E2E Seed Story" })).toBeVisible();
 });
 
 test("admin feeds page renders with a feed present (starter presets visible)", async ({ page }) => {
