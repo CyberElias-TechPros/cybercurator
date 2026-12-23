@@ -191,7 +191,7 @@ insufficiently tested · 4 tested/substantially verified · 5 verified vs criter
 | 22 | Documentation | 3 | 4 | 5 | docs 00–26 + README/AGENTS |
 | 23 | Admin functionality | 2 | 4 | 5 | dashboard/feeds/queue/providers/settings |
 | 24 | Maintainability | 2 | 4 | 5 | strict TS, small modules; ESLint gate in CI (--max-warnings=0) |
-| 25 | Domain (APK store) | 1 | 1 | 4 | content engine only; catalog/scan gated (B1) |
+| 25 | Domain (APK store) | 1 | 1 | 4 | content engine + catalogue schema/quarantine intake (phase 1, internal); distribution gated on legal sign-off (B1) |
 
 **Blockers (never averaged away):**
 - B1 — Domain/store layer absent vs the stated app-store vision (product-scope blocker; not a defect of v1 content product).
@@ -207,7 +207,7 @@ Foundations first (data integrity → auth → core flows → hardening):
 1. ~~**E2E + a11y CI gate**~~ — DONE: `e2e.yml` (Playwright smoke + axe on /, /post/*, /category/*, /privacy, /terms). Lifts #18 (2→3) and #15 evidence.
 2. ~~**External uptime + error tracking**~~ — DONE: `uptime.yml` (10-min external probe, issue-on-failure) + `error_events` capture via instrumentation onRequestError. Lifts #21 (3→4), resolves B4.
 3. ~~**Lint gate in CI**~~ — DONE: ESLint flat config (core-web-vitals + TS), zero-warning gate in ci.yml. (#24)
-4. **Store v2 sequence** (doc 25 §5): legal review → catalogue schema (apps/versions/assets/signatures) → intake+scan quarantine → public app pages (long-tail titles, version archives) → only then downloads.
+4. **Store v2 sequence** (doc 25 §5) — PHASE 1 DONE (internal): catalogue schema + quarantine intake/review (`/admin/apps`, `/api/apps*`); legal gate recorded in `27-store-v2-gate.md`. REMAINING: owner/counsel sign-off → public catalogue pages → downloads (blocked until gate signed).
 5. **Community v3**: accounts (full §18.3 lifecycle: verify, reset, revoke, delete) → comments with moderation queue (Domain 26) → bookmarks.
 6. ~~**Offline/service-worker + responsive image variants**~~ — DONE: hand-rolled `public/sw.js` (network-first pages + offline fallback, SWR static/images; /api + /admin never cached) + sharp-generated 640/1280 WebP variants at localize time (og columns + in-body srcset).
 7. **Search relevance** (FTS5) when corpus size justifies it; **privacy analytics** only with consent model decided.

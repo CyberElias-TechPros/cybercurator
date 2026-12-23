@@ -44,6 +44,7 @@ Legend: [A]=architecture, [S]=security, [Q]=quality/ops, [X]=domain, [F]=fronten
 | 24 | **Notification / alerting** [Q] | Telegram/webhook/Slack, dedupe, quiet hours |
 | 25 | **Expert skills matrix (app audit)** [A] | 32-skill inventory, gap analysis, story-ordered backlog (`25-expert-skills-matrix.md`) |
 | 26 | **Universal coverage framework + maturity scoring** [A] | Discovery engine, anti-partial protocol, completeness matrix, 0–5 scores + release blockers (`26-universal-coverage-framework.md`) |
+| 27 | **Store v2 gate (legal/distribution)** [S] | Catalogue schema + quarantine intake landed (phase 1, internal); distribution blocked pending owner sign-off (`27-store-v2-gate.md`) |
 
 Each row becomes one file: `docs/skills/<NN>-<slug>.md`, containing:
 purpose, the 10+ reference repos consulted, the harmonized techniques,
