@@ -12,7 +12,13 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   const feedId = parseInt(id, 10);
   if (!Number.isFinite(feedId)) return err(400, "Bad feed id");
 
-  const summary = await runFeed(feedId);
+  let summary: Awaited<ReturnType<typeof runFeed>>;
+  try {
+    summary = await runFeed(feedId);
+  } catch (e) {
+    console.error("[api/feeds/run] unhandled error:", e);
+    return err(500, `Feed run failed: ${(e as Error).message}`);
+  }
   if (!summary) return err(404, "Feed not found, inactive, or already running");
   return NextResponse.json(summary);
 }

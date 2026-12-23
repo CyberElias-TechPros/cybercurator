@@ -19,17 +19,24 @@ export const maxDuration = 300;
  * snapshot churn) at will.
  */
 export async function POST(req: Request) {
-  if (!isAuthed(req)) return err(401, "Authentication required");
-  if (!rateLimit(req, "run", 12, 60_000)) return err(429, "Too many runs — slow down");
+  try {
+    if (!isAuthed(req)) return err(401, "Authentication required");
+    if (!rateLimit(req, "run", 12, 60_000)) return err(429, "Too many runs — slow down");
 
-  const body = await req.json().catch(() => ({}));
-  const feedId = body?.feedId ? parseInt(String(body.feedId), 10) : null;
+    const body = await req.json().catch(() => ({}));
+    const feedId = body?.feedId ? parseInt(String(body.feedId), 10) : null;
 
-  if (feedId && Number.isFinite(feedId)) {
-    const summary = await runFeed(feedId);
-    if (!summary) return err(404, "Feed not found, inactive, or already running");
-    return NextResponse.json(summary);
+    if (feedId && Number.isFinite(feedId)) {
+      const summary = await runFeed(feedId);
+      if (!summary) return err(404, "Feed not found, inactive, or already running");
+      return NextResponse.json(summary);
+    }
+
+    return NextResponse.json(await runDueFeeds());
+  } catch (e) {
+    // Loud JSON 500s: the scheduler annotation shows this body, so an
+    // execution failure is diagnosable without digging through logs.
+    console.error("[api/run] unhandled error:", e);
+    return err(500, `Run failed: ${(e as Error).message}`);
   }
-
-  return NextResponse.json(await runDueFeeds());
 }

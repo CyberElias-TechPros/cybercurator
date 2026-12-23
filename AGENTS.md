@@ -36,6 +36,12 @@ Ollama/custom), media localized to R2/local, and published to the blog.
   which repo secret is missing) — check the run's annotations first
   when the engine "isn't running". Fallback floor: Vercel daily cron
   → `/api/cron/run` (Bearer `CRON_SECRET`, or `ADMIN_TOKEN`).
+  Pipeline parsers (jsdom in `extractor.ts`, rss-parser in `feeds.ts`)
+  are **lazy-imported** inside `pipeline.ts` — keep them out of route
+  init graphs; statically bundling them made every pipeline route
+  return empty-body HTTP 500 on Vercel while the rest of the site
+  worked. Run routes catch execution errors into JSON 500s so the
+  scheduler annotation shows the real message.
 - `.github/workflows/uptime.yml` — external probe every 10 min of
   `/api/health` + home + RSS; failures open an "Uptime check failed" issue.
 - `public/sw.js` — service worker (network-first pages w/ offline
