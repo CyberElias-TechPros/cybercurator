@@ -5,6 +5,13 @@ import { Header } from "@/components/Header";
 import { Footer } from "@/components/Footer";
 import Link from "next/link";
 import { siteBaseUrl, stringifyJsonLd } from "@/lib/utils";
+import {
+  VERTICALS,
+  verticalForCategory,
+  verticalForSlug,
+  verticalCounts,
+  verticalNames,
+} from "@/lib/categories";
 import type { Metadata } from "next";
 
 export const dynamic = "force-dynamic";
@@ -12,10 +19,8 @@ export const dynamic = "force-dynamic";
 function slugifyCategory(c: string): string {
   return c.toLowerCase().replace(/\s+/g, "-");
 }
-const CATEGORY_SEO: Record<string, string> = {
-  apps: "Free Android APK downloads, new releases, updates and mod picks — published daily with full source credit.",
-  games: "Free Android games coverage — new releases, updates, mod APK picks and mobile-gaming stories, published daily with full source credit.",
-};
+// Curated verticals (games / apps / game blog) resolve through
+// src/lib/categories.ts; legacy category slugs keep working below.
 
 export async function generateMetadata({
   params,
@@ -23,18 +28,18 @@ export async function generateMetadata({
   params: Promise<{ slug: string }>;
 }): Promise<Metadata> {
   const { slug } = await params;
+  const def = verticalForSlug(slug);
+  if (def) {
+    return {
+      title: `${def.name} — ${def.tagline}`,
+      description: def.description,
+      alternates: { canonical: `/category/${slug}` },
+    };
+  }
   const label = slug.replace(/-/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
-  const title =
-    slug === "apps"
-      ? "Android Apps — Latest APKs, News & Downloads"
-      : slug === "games"
-        ? "Android Games — Latest APKs, Mods & News"
-        : label;
   return {
-    title,
-    description:
-      CATEGORY_SEO[slug] ??
-      `${label} stories on APK Vault — published daily with full source credit.`,
+    title: label,
+    description: `${label} stories on APK Vault — published daily with full source credit.`,
     alternates: { canonical: `/category/${slug}` },
   };
 }
@@ -52,9 +57,30 @@ export default async function CategoryPage({
   const sortAsc = sort === "oldest";
   const d = db();
 
-  // category names are stored as-is; slugs are lowercase-hyphenated
-  const where: string[] = ["status = 'published'", "lower(replace(category, ' ', '-')) = ?"];
-  const baseParams: (string)[] = [slug];
+  const allCategories = d
+    .prepare(
+      `SELECT category, COUNT(*) AS c FROM posts
+       WHERE status = 'published' AND category IS NOT NULL AND category != ''
+       GROUP BY category ORDER BY c DESC, category ASC`
+    )
+    .all() as unknown as { category: string; c: number }[];
+  const vCounts = verticalCounts(allCategories);
+
+  // Curated verticals aggregate every stored category that maps to
+  // them; legacy slugs match their exact stored category name.
+  const def = verticalForSlug(slug);
+  const vNames = def ? verticalNames(allCategories, def.id) : null;
+  if (vNames && vNames.length === 0) notFound();
+
+  const where: string[] = ["status = 'published'"];
+  const baseParams: string[] = [];
+  if (vNames) {
+    where.push(`category IN (${vNames.map(() => "?").join(",")})`);
+    baseParams.push(...vNames);
+  } else {
+    where.push("lower(replace(category, ' ', '-')) = ?");
+    baseParams.push(slug);
+  }
   if (provider) {
     where.push("llm_provider = ?");
     baseParams.push(provider);
@@ -69,19 +95,12 @@ export default async function CategoryPage({
   if (matches.length === 0) notFound();
 
   const label = slug.replace(/-/g, " ");
-  const current = matches[0]?.category ?? label;
+  const current = def?.name ?? matches[0]?.category ?? label;
   const seoIntro =
-    CATEGORY_SEO[slug] ??
-    `${current} stories — published daily with full source credit.`;
-
-  const allCategories = d
-    .prepare(
-      `SELECT category, COUNT(*) AS c FROM posts
-       WHERE status = 'published' AND category IS NOT NULL AND category != ''
-       GROUP BY category ORDER BY c DESC, category ASC`
-    )
-    .all() as unknown as { category: string; c: number }[];
-  const totalInCategory = allCategories.find((r) => slugifyCategory(r.category) === slug)?.c ?? matches.length;
+    def?.description ?? `${current} stories — published daily with full source credit.`;
+  const totalInCategory = def
+    ? vCounts[def.id]
+    : (allCategories.find((r) => slugifyCategory(r.category) === slug)?.c ?? matches.length);
 
   const sortHref = (asc: boolean) => {
     const sp = new URLSearchParams();
@@ -103,6 +122,25 @@ export default async function CategoryPage({
               { "@type": "ListItem", position: 1, name: "Home", item: `${siteBaseUrl()}/` },
               { "@type": "ListItem", position: 2, name: current, item: `${siteBaseUrl()}/category/${slug}` },
             ],
+          }),
+        }}
+      />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: stringifyJsonLd({
+            "@context": "https://schema.org",
+            "@type": "ItemList",
+            name: current,
+            itemListElement: matches
+              .filter((p) => p.published_slug)
+              .slice(0, 20)
+              .map((p, i) => ({
+                "@type": "ListItem",
+                position: i + 1,
+                name: p.title,
+                url: `${siteBaseUrl()}/post/${p.published_slug}`,
+              })),
           }),
         }}
       />
@@ -141,10 +179,33 @@ export default async function CategoryPage({
         <div className="grid gap-8 py-8 lg:grid-cols-[260px_minmax(0,1fr)]">
           <aside className="space-y-5 self-start lg:sticky lg:top-24">
             <div className="glass p-5">
+              <p className="eyebrow">Verticals</p>
+              <ul className="mt-2">
+                {VERTICALS.map((v) => {
+                  const active = def?.id === v.id;
+                  return (
+                    <li key={v.id} className="border-b border-[var(--border)] last:border-b-0">
+                      <Link
+                        href={`/category/${v.slug}`}
+                        className={`flex items-center justify-between gap-2 py-2.5 text-sm transition hover:text-[var(--accent)] ${active ? "font-semibold text-[var(--accent)]" : "font-medium"}`}
+                        aria-current={active ? "page" : undefined}
+                      >
+                        <span>{v.name}</span>
+                        <span className="mono-label">{vCounts[v.id].toLocaleString()}</span>
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+
+            <div className="glass p-5">
               <p className="eyebrow">Category</p>
               <ul className="mt-2">
                 {allCategories.map((r) => {
-                  const active = slugifyCategory(r.category) === slug;
+                  const active =
+                    slugifyCategory(r.category) === slug ||
+                    (def !== null && verticalForCategory(r.category) === def.id);
                   return (
                     <li key={r.category} className="border-b border-[var(--border)] last:border-b-0">
                       <Link
@@ -155,6 +216,11 @@ export default async function CategoryPage({
                         <span className="flex items-center gap-2">
                           <span className={`pill ${categoryPillClass(r.category)} !px-2`}>{r.category.slice(0, 1)}</span>
                           {r.category}
+                          {verticalForCategory(r.category) !== "general" && (
+                            <span className="mono-label !text-[var(--text-dim)]">
+                              {verticalForCategory(r.category)}
+                            </span>
+                          )}
                         </span>
                         <span className="mono-label">{r.c.toLocaleString()}</span>
                       </Link>

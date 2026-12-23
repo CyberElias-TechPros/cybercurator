@@ -4,6 +4,9 @@ const COLS: { title: string; links: { label: string; href: string }[] }[] = [
   {
     title: "Explore",
     links: [
+      { label: "Android Games", href: "/category/android-games" },
+      { label: "Android Apps", href: "/category/android-apps" },
+      { label: "Game Blog", href: "/category/game-blog" },
       { label: "Latest stories", href: "/" },
       { label: "RSS feed", href: "/feed.xml" },
       { label: "Sitemap", href: "/sitemap.xml" },

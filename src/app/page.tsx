@@ -1,6 +1,12 @@
 import { db, type PostRow } from "@/lib/db";
 import { escapeLikePattern } from "@/lib/utils";
 import { PostCard } from "@/components/PostCard";
+import {
+  VERTICALS,
+  verticalCounts,
+  verticalNames,
+  type VerticalId,
+} from "@/lib/categories";
 import { Header } from "@/components/Header";
 import { Footer } from "@/components/Footer";
 import Link from "next/link";
@@ -79,6 +85,28 @@ export default async function Home({
   const isFiltered = !!(q?.trim() || category || provider) || sortAsc || safePage > 1;
   const [featured, ...rest] = published;
   const showFeatured = !!featured && !isFiltered;
+
+  // Vertical tailoring (games / apps / blog): counts come from the
+  // taxonomy rows above; per-vertical latest posts are fetched only
+  // on the unfiltered home view.
+  const vCounts = verticalCounts(categoryRows);
+  const verticalPosts = new Map<VerticalId, PostRow[]>();
+  if (!isFiltered) {
+    for (const v of VERTICALS) {
+      const names = verticalNames(categoryRows, v.id);
+      if (names.length === 0) continue;
+      const ph = names.map(() => "?").join(",");
+      verticalPosts.set(
+        v.id,
+        d
+          .prepare(
+            `SELECT * FROM posts WHERE status = 'published' AND category IN (${ph})
+             ORDER BY published_at DESC LIMIT 4`
+          )
+          .all(...names) as unknown as PostRow[]
+      );
+    }
+  }
 
   const pageHref = (n: number) => {
     const sp = new URLSearchParams();
@@ -205,6 +233,38 @@ export default async function Home({
         </section>
       )}
 
+      {!isFiltered && (
+        <section aria-label="Browse by vertical" className="border-b border-[var(--border)]">
+          <div className="mx-auto max-w-[1280px] px-4 py-10 sm:px-6 lg:px-8">
+            <div className="flex flex-wrap items-end justify-between gap-2">
+              <div>
+                <p className="eyebrow">Browse the vault</p>
+                <h2 className="font-display mt-1 text-[clamp(1.6rem,3.5vw,2.3rem)] font-bold uppercase leading-none">
+                  Games &amp; apps, covered daily
+                </h2>
+              </div>
+              <p className="mono-label">
+                {grandTotal.toLocaleString()} stories · {feedsTracked} feeds tracked
+              </p>
+            </div>
+            <div className="mt-6 grid grid-cols-1 gap-5 md:grid-cols-3">
+              {VERTICALS.map((v) => (
+                <Link key={v.id} href={`/category/${v.slug}`} className="glass card-hover group block p-5">
+                  <p className="eyebrow">{v.tagline}</p>
+                  <h3 className="font-display mt-2 text-2xl font-bold uppercase leading-none transition group-hover:text-[var(--accent)]">
+                    {v.name}
+                  </h3>
+                  <p className="mt-2 text-sm leading-relaxed text-[var(--text-dim)]">{v.description}</p>
+                  <p className="mono-label mt-4">
+                    {vCounts[v.id].toLocaleString()} {vCounts[v.id] === 1 ? "story" : "stories"} →
+                  </p>
+                </Link>
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
+
       <main id="main-content" className="mx-auto max-w-[1280px] px-4 sm:px-6 lg:px-8">
         <div className="grid gap-10 py-10 lg:grid-cols-[minmax(0,1fr)_330px]">
           {/* Main column */}
@@ -279,6 +339,34 @@ export default async function Home({
                 )}
               </>
             )}
+
+            {!isFiltered &&
+              VERTICALS.map((v) => {
+                const posts = verticalPosts.get(v.id) ?? [];
+                if (posts.length === 0) return null;
+                return (
+                  <section key={v.id} className="mt-14" aria-label={`Latest in ${v.name}`}>
+                    <div className="flex flex-wrap items-end justify-between gap-2 border-b border-[var(--border)] pb-3">
+                      <div>
+                        <p className="eyebrow">
+                          {v.id === "blog" ? "From the game blog" : v.id === "games" ? "Android games" : "Android apps"}
+                        </p>
+                        <h2 className="font-display mt-1 text-[clamp(1.6rem,3.5vw,2.3rem)] font-bold uppercase leading-none">
+                          Latest in {v.name}
+                        </h2>
+                      </div>
+                      <Link href={`/category/${v.slug}`} className="mono-label transition hover:text-[var(--accent)]">
+                        View all {vCounts[v.id].toLocaleString()} →
+                      </Link>
+                    </div>
+                    <div className="mt-6 grid grid-cols-1 gap-5 sm:grid-cols-2">
+                      {posts.map((p) => (
+                        <PostCard key={p.id} post={p} />
+                      ))}
+                    </div>
+                  </section>
+                );
+              })}
 
             {!isFiltered && (
               <section id="why-apk-vault" className="mt-14 scroll-mt-28">
