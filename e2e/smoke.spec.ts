@@ -96,9 +96,11 @@ test("service worker activates and serves cached page offline", async ({ page })
 
 test("app catalogue intake: register, quarantine, approve", async ({ request }) => {
   const headers = { Authorization: `Bearer ${process.env.ADMIN_TOKEN ?? ""}` };
+  // Unique per execution: desktop + mobile projects share one server/DB.
+  const pkg = `e2e.fixture.r${Date.now().toString(36)}`;
   const appRes = await request.post("/api/apps", {
     headers,
-    data: { packageName: "e2e.fixture.app", title: "E2E Fixture App", category: "Games" },
+    data: { packageName: pkg, title: "E2E Fixture App", category: "Games" },
   });
   expect(appRes.ok()).toBeTruthy();
   const app = (await appRes.json()) as { id: number };
@@ -117,7 +119,7 @@ test("app catalogue intake: register, quarantine, approve", async ({ request }) 
   const listRes = await request.get("/api/apps", { headers });
   expect(listRes.ok()).toBeTruthy();
   const list = (await listRes.json()) as { apps: { package_name: string }[] };
-  expect(list.apps.some((a) => a.package_name === "e2e.fixture.app")).toBeTruthy();
+  expect(list.apps.some((a) => a.package_name === pkg)).toBeTruthy();
 });
 
 test("no horizontal overflow at mobile width", async ({ page }) => {
