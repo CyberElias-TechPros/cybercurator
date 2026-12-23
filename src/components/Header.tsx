@@ -84,6 +84,9 @@ export function Header({
             <Link href="/category/game-blog" className="mono-label hidden !text-[var(--text-dim)] transition hover:!text-[var(--accent)] lg:block">
               Blog
             </Link>
+            <Link href="/apps" className="mono-label hidden !text-[var(--text-dim)] transition hover:!text-[var(--accent)] lg:block">
+              APK Downloads
+            </Link>
             <ThemeToggle />
             <Link href="/feed.xml" className="btn btn-outline btn-pill btn-sm hidden md:inline-flex">
               <RssIcon />

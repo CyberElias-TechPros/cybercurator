@@ -6,9 +6,9 @@ import { NextResponse } from "next/server";
 export const dynamic = "force-dynamic";
 
 // PATCH /api/apps/versions/[id] (admin) { status: "approved" | "rejected" }
-// Only quarantined versions can be reviewed; no other transitions exist in
-// phase 1 (there is no public/downloadable state until the store-v2 gate
-// in docs/skills/27-store-v2-gate.md is signed off).
+// Only quarantined versions can be reviewed. Approval is the publish
+// switch: approved versions appear in the public catalogue, and those
+// with an attached binary become downloadable.
 export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }> }) {
   if (!isAuthed(req)) return err(401, "Not authenticated");
   const { id: idStr } = await ctx.params;

@@ -27,11 +27,13 @@ export default async function AdminAppsPage() {
       <h1 className="mb-6 font-[var(--font-grotesk)] text-2xl font-black">App catalogue</h1>
 
       <div className="glass mb-6 p-5 text-sm leading-relaxed text-[var(--text-dim)]">
-        <span className="font-semibold text-[var(--text)]">Phase 1 — internal registry.</span>{" "}
-        Entries sit in quarantine until an operator reviews them. Nothing here is
-        public: no catalogue pages or downloads exist until the store-v2 legal
-        gate (<span className="font-mono text-xs">docs/skills/27-store-v2-gate.md</span>) is
-        signed off. Structural validation only — this is not malware scanning.
+        <span className="font-semibold text-[var(--text)]">Catalogue live (phase 2).</span>{" "}
+        Entries sit in quarantine until an operator reviews them. Approved versions appear in the
+        public catalogue at <span className="font-mono text-xs">/apps</span>; approved versions with
+        an attached binary (presigned upload straight to R2 — bucket CORS must allow PUT from this
+        origin) are directly downloadable. The doc-27 legal gate was waived by the owner on
+        2026-12-23 (<span className="font-mono text-xs">docs/skills/27-store-v2-gate.md</span> §6).
+        Structural validation only — this is not malware scanning.
       </div>
 
       <p className="mb-6 text-sm text-[var(--text-dim)]">

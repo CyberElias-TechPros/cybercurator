@@ -40,6 +40,8 @@ jobs:
           check "$base/" "APK Vault"
           check "$base/" "covered daily"
           check "$base/feed.xml" "APK Vault"
+          check "$base/ads.txt" "pub-9117572925263537"
+          check "$base/apps" "APK Vault"
           exit "$fail"
 
       - name: File incident issue

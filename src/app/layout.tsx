@@ -122,6 +122,12 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               "try{var t=localStorage.getItem('cc-theme');if(!t)t=window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';document.documentElement.dataset.theme=t;}catch(e){}",
           }}
         />
+        {/* Google AdSense — owner publisher account (see public/ads.txt) */}
+        <script
+          async
+          src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9117572925263537"
+          crossOrigin="anonymous"
+        />
         {/* Global schema.org identity for search + AI systems */}
         <script
           type="application/ld+json"

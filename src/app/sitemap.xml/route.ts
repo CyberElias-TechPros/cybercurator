@@ -24,6 +24,24 @@ export async function GET(req: Request) {
     )
     .join("\n");
 
+  const appRows = d
+    .prepare(
+      `SELECT a.package_name, MAX(v.updated_at) AS lastmod
+       FROM apps a JOIN app_versions v ON v.app_id = a.id
+       WHERE v.status = 'approved'
+       GROUP BY a.id ORDER BY a.title ASC`
+    )
+    .all() as { package_name: string; lastmod: number }[];
+
+  const apps = appRows
+    .map(
+      (r) => `  <url>
+    <loc>${base}/apps/${encodeURIComponent(r.package_name)}</loc>
+    <lastmod>${new Date(r.lastmod).toISOString()}</lastmod>
+  </url>`
+    )
+    .join("\n");
+
   const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>
@@ -32,7 +50,11 @@ export async function GET(req: Request) {
   <url>
     <loc>${base}/feed.xml</loc>
   </url>
+  <url>
+    <loc>${base}/apps</loc>
+  </url>
 ${posts}
+${apps}
 </urlset>`;
 
   return new Response(xml, {

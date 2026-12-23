@@ -161,6 +161,74 @@ test("cron fallback route: auth required, admin bearer runs due feeds", async ({
   expect(typeof body.runs).toBe("number");
 });
 
+test("ads.txt publishes the AdSense seller line; home loads AdSense", async ({ page, request }) => {
+  const res = await request.get("/ads.txt");
+  expect(res.ok()).toBeTruthy();
+  expect(await res.text()).toContain(
+    "google.com, pub-9117572925263537, DIRECT, f08c47fec0942fa0"
+  );
+  await page.goto("/");
+  const html = await page.content();
+  expect(html).toContain(
+    "pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9117572925263537"
+  );
+});
+
+test("privacy page discloses advertising", async ({ page }) => {
+  await page.goto("/privacy");
+  await expect(page.getByRole("heading", { name: /advertising/i })).toBeVisible();
+  await expect(page.getByText(/adsense/i).first()).toBeVisible();
+});
+
+test("public catalogue: approved app listed; quarantine hidden; download gated", async ({
+  page,
+  request,
+}) => {
+  const headers = { Authorization: `Bearer ${process.env.ADMIN_TOKEN ?? ""}` };
+  const pkg = `e2e.public.r${Date.now().toString(36)}`;
+  const appRes = await request.post("/api/apps", {
+    headers,
+    data: { packageName: pkg, title: "E2E Public App", developer: "E2E Studio", category: "Games" },
+  });
+  expect(appRes.ok()).toBeTruthy();
+  const app = (await appRes.json()) as { id: number };
+  const v1 = (await (
+    await request.post(`/api/apps/${app.id}/versions`, {
+      headers,
+      data: { versionCode: 1, versionName: "1.0" },
+    })
+  ).json()) as { id: number };
+  const v2 = (await (
+    await request.post(`/api/apps/${app.id}/versions`, {
+      headers,
+      data: { versionCode: 2, versionName: "2.0" },
+    })
+  ).json()) as { id: number };
+
+  // Quarantined versions are never downloadable, approved or not.
+  const quarantinedDl = await request.get(`/api/apps/${app.id}/versions/${v2.id}/download`);
+  expect(quarantinedDl.status()).toBe(404);
+
+  const patchRes = await request.patch(`/api/apps/versions/${v1.id}`, {
+    headers,
+    data: { status: "approved" },
+  });
+  expect(patchRes.ok()).toBeTruthy();
+
+  // Approved but no binary attached yet → still no hosted download.
+  const noBinaryDl = await request.get(`/api/apps/${app.id}/versions/${v1.id}/download`);
+  expect(noBinaryDl.status()).toBe(404);
+
+  await page.goto("/apps");
+  await expect(page.getByRole("link", { name: /E2E Public App/i }).first()).toBeVisible();
+
+  await page.goto(`/apps/${pkg}`);
+  await expect(page.getByRole("heading", { name: "E2E Public App" })).toBeVisible();
+  await expect(page.getByText("1.0").first()).toBeVisible();
+  // The still-quarantined v2 must not appear in the public version history.
+  await expect(page.getByText("2.0")).toHaveCount(0);
+});
+
 test("no horizontal overflow at mobile width", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto("/");

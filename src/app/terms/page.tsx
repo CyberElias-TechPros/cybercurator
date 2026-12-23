@@ -5,7 +5,7 @@ import Link from "next/link";
 export const metadata = {
   title: "Terms of Use",
   description:
-    "The terms for using APK Vault: stories and source links, external trademarks, and accuracy notes.",
+    "The terms for using APK Vault: stories and source links, catalogue listings and hosted downloads, external trademarks, and accuracy notes.",
 };
 
 export default function TermsPage() {
@@ -33,9 +33,7 @@ export default function TermsPage() {
             <h2>What this site is</h2>
             <p>
               APK Vault publishes stories about Android apps and games — releases, updates, and guides —
-              and links to the original publishers. APK Vault does not currently host or distribute
-              application installers; any download happens on the linked publisher or developer page,
-              under their terms.
+              and links to the original publishers. APK Vault also maintains a catalogue of Android apps and games. Some listed versions are hosted on APK Vault after an operator review; others link out to the original publisher or developer page, under their terms.
             </p>
 
             <h2>External content and trademarks</h2>
@@ -43,6 +41,14 @@ export default function TermsPage() {
               <li>App and game names, logos, and screenshots belong to their respective owners. Mention here does not imply affiliation or endorsement.</li>
               <li>Stories credit their original publishers, and outbound links go to the source.</li>
               <li>External sites are responsible for their own content, downloads, and policies.</li>
+            </ul>
+
+            <h2>Downloads &amp; catalogue listings</h2>
+            <ul>
+              <li>Catalogue listings use app names and details for identification only. All trademarks belong to their owners; listing does not imply affiliation or endorsement.</li>
+              <li>Hosted files are provided &ldquo;as is&rdquo;, without warranty. Structural checks (package name, size, and hash where recorded) are not a safety guarantee — review the details on each listing, and only install software from sources you trust.</li>
+              <li>Rights holders who believe a listing infringes their rights can contact the site operator for prompt review and removal.</li>
+              <li>Availability can change without notice when a version is superseded or withdrawn.</li>
             </ul>
 
             <h2>Accuracy</h2>
