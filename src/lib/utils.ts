@@ -228,9 +228,15 @@ export function parseStoredBool(value: string | undefined | null, fallback: bool
   return fallback;
 }
 
-/** Absolute site base URL from env, without a trailing slash. */
+/**
+ * Absolute site base URL from env, without a trailing slash.
+ * Primary: SITE_URL (server-only). NEXT_PUBLIC_SITE_URL is still honored
+ * as a transitional fallback during the rename — the value is public by
+ * design (canonicals/OG/sitemap), but app code never reads it client-side,
+ * so the NEXT_PUBLIC_ prefix (browser exposure + Vercel lint) is unwanted.
+ */
 export function siteBaseUrl(): string {
-  const env = (process.env.NEXT_PUBLIC_SITE_URL ?? "").trim();
+  const env = (process.env.SITE_URL ?? process.env.NEXT_PUBLIC_SITE_URL ?? "").trim();
   if (env) return env.replace(/\/$/, "");
   if (process.env.VERCEL_URL) return `https://${process.env.VERCEL_URL.replace(/\/$/, "")}`;
   return "http://localhost:3000";
