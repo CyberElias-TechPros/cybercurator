@@ -32,7 +32,7 @@ jobs:
             exit 1
           }
           if [ -z "$SITE" ]; then
-            fail "NEXT_PUBLIC_SITE_URL secret is not set" "Set the repo secret NEXT_PUBLIC_SITE_URL=https://www.freegameplay.site (Settings > Secrets and variables > Actions), matching the Vercel env var of the same name."
+            fail "NEXT_PUBLIC_SITE_URL secret is not set" "Set the repo secret NEXT_PUBLIC_SITE_URL=https://www.freegameplay.site (Settings > Secrets and variables > Actions), matching the SITE_URL env var value on Vercel."
           fi
           if [ -z "$TOKEN" ]; then
             fail "ADMIN_TOKEN secret is not set" "Set the repo secret ADMIN_TOKEN to exactly the same value as the ADMIN_TOKEN env var in Vercel (Project > Settings > Environment Variables)."
