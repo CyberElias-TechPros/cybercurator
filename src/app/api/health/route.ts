@@ -49,8 +49,8 @@ export async function GET() {
     // publish from this instance succeed, and is a snapshot reachable?
     // (snapshot_reachable=false + enabled=true = R2 creds/endpoint broken:
     // data will NOT survive instance churn until fixed.)
-    const syncStatus = getDbSyncStatus();
     const remote = await getRemoteSnapshotMeta();
+    const syncStatus = getDbSyncStatus(); // after meta fetch: picks up its error
     out.db_sync = {
       enabled: syncStatus.enabled,
       last_publish_ok: syncStatus.last_publish_ok,
