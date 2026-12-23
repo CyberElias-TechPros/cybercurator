@@ -122,6 +122,18 @@ test("app catalogue intake: register, quarantine, approve", async ({ request }) 
   expect(list.apps.some((a) => a.package_name === pkg)).toBeTruthy();
 });
 
+test("health reports db_sync status shape", async ({ request }) => {
+  const res = await request.get("/api/health");
+  expect(res.ok()).toBeTruthy();
+  const body = (await res.json()) as {
+    db_sync?: { enabled: unknown; snapshot_host: unknown };
+    scheduling?: { cron_secret_set: unknown };
+  };
+  expect(typeof body.db_sync?.enabled).toBe("boolean");
+  expect(body.db_sync?.snapshot_host === null || typeof body.db_sync?.snapshot_host === "string").toBeTruthy();
+  expect(typeof body.scheduling?.cron_secret_set).toBe("boolean");
+});
+
 test("cron fallback route: auth required, admin bearer runs due feeds", async ({ request }) => {
   const noAuth = await request.get("/api/cron/run");
   expect(noAuth.status()).toBe(401);

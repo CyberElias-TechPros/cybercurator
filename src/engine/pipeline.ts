@@ -7,9 +7,24 @@ import { detectNearDup } from "@/lib/dedupe-near";
 import { uploadMedia, makeWebpVariants } from "@/lib/media";
 import { publishDbSnapshot, ensureDbReady } from "@/lib/db-sync";
 import { sendAlert } from "./alerts";
-import { fetchFeed } from "./feeds";
-import { extractFullText } from "./extractor";
 import { rewrite } from "./rewriter";
+
+// Lazy-loaded parser bundles. jsdom (extractor) and rss-parser (feeds)
+// are heavy and must stay OUT of the /api/run + /api/cron/run serverless
+// init graph: on Vercel their presence in the route bundle caused
+// function-init failures (empty-body HTTP 500 on every pipeline route)
+// while all other routes worked. Importing them at first use keeps cold
+// starts light and confines any parser breakage to the run itself,
+// where it is caught and reported per-feed.
+async function loadFetchFeed() {
+  const m = await import("./feeds");
+  return m.fetchFeed;
+}
+
+async function loadExtractFullText() {
+  const m = await import("./extractor");
+  return m.extractFullText;
+}
 
 export interface RunSummary {
   runId: number;
@@ -164,10 +179,20 @@ export async function processPost(postId: number): Promise<"ready" | "published"
     let ogImage = post.og_image;
     const wordsInItem = wordCount(content);
     if (s.fullTextMinWords > 0 && wordsInItem < s.fullTextMinWords && post.source_url) {
-      const extracted = await extractFullText(post.source_url);
-      if (extracted) {
-        content = extracted.contentHtml || content;
-        ogImage = ogImage ?? extracted.ogImage;
+      try {
+        const extractFullText = await loadExtractFullText();
+        const extracted = await extractFullText(post.source_url);
+        if (extracted) {
+          content = extracted.contentHtml || content;
+          ogImage = ogImage ?? extracted.ogImage;
+        }
+      } catch (e) {
+        // Extraction is an enhancement over the feed's own content —
+        // never let a parser failure sink the post.
+        console.warn(
+          `[pipeline] full-text extraction unavailable for post ${postId}:`,
+          (e as Error).message
+        );
       }
     }
     if (!content || !content.trim()) throw new Error("No content after extraction");
@@ -303,6 +328,7 @@ export async function runFeed(feedId: number): Promise<RunSummary | null> {
 
   try {
     log.push(`Fetching ${feed.url} …`);
+    const fetchFeed = await loadFetchFeed();
     const { feed: parsed, items } = await fetchFeed(feed.url);
     const fresh = items.slice(0, feed.max_items);
     log.push(`Feed "${parsed.title ?? feed.name}" returned ${parsed.items?.length ?? 0} items; processing up to ${fresh.length}`);
@@ -475,8 +501,11 @@ export async function ingestOneOff(sourceUrl: string, category = "Manual"): Prom
     return d.prepare("SELECT * FROM posts WHERE id = ?").get(dup.id) as unknown as PostRow;
   }
 
-  // Fetch + extract
-  const extracted = await extractFullText(sourceUrl);
+  // Fetch + extract (lazy parser; failure degrades to the same
+  // user-facing "could not extract" error below)
+  const extracted = await loadExtractFullText()
+    .then((f) => f(sourceUrl))
+    .catch(() => null);
   if (!extracted || !extracted.contentHtml || !extracted.contentHtml.trim()) {
     throw new Error("Could not extract article content from that URL");
   }

@@ -40,6 +40,11 @@ let knownRemoteSha: string | null = null;
 /** Outcome of the most recent publish attempt by this process (health UI). */
 let lastPublish: { ok: boolean; at: number; error: string | null } | null = null;
 
+/** Last restore / meta-fetch failure messages (sanitized: URLs/hosts only,
+ *  never credentials) so /api/health can say WHY sync is unhealthy. */
+let lastRestoreError: string | null = null;
+let lastMetaError: string | null = null;
+
 function recordSyncError(message: string): void {
   // Surface persistence failures where the operator actually looks
   // (/admin/errors) instead of only the function console, where
@@ -159,7 +164,10 @@ export function ensureDbReady(): Promise<void> {
     } catch (e) {
       // Restore failure must not crash boot: a blank local DB is still usable,
       // and the next publish will overwrite the stale snapshot.
-      console.warn("[db-sync] restore failed, continuing with a fresh database:", (e as Error).message);
+      const msg = (e as Error).message;
+      console.warn("[db-sync] restore failed, continuing with a fresh database:", msg);
+      lastRestoreError = msg;
+      recordSyncError(`[db-sync] restore failed: ${msg}`);
     }
   })();
   return _restore;
@@ -226,14 +234,31 @@ export interface DbSyncStatus {
   last_publish_ok: boolean | null;
   last_publish_at: number | null;
   last_publish_error: string | null;
+  restore_error: string | null;
+  meta_error: string | null;
+  /** Hostname from R2_ENDPOINT (not a secret) — helps operators spot a
+   *  misconfigured endpoint (expect `<account>.r2.cloudflarestorage.com`). */
+  snapshot_host: string | null;
 }
 
 export function getDbSyncStatus(): DbSyncStatus {
+  let snapshotHost: string | null = null;
+  const ep = process.env.R2_ENDPOINT ?? "";
+  if (ep) {
+    try {
+      snapshotHost = new URL(ep).host;
+    } catch {
+      snapshotHost = "(invalid R2_ENDPOINT)";
+    }
+  }
   return {
     enabled: dbSyncEnabled(),
     last_publish_ok: lastPublish?.ok ?? null,
     last_publish_at: lastPublish?.at ?? null,
     last_publish_error: lastPublish?.error ?? null,
+    restore_error: lastRestoreError,
+    meta_error: lastMetaError,
+    snapshot_host: snapshotHost,
   };
 }
 
@@ -248,14 +273,21 @@ export async function getRemoteSnapshotMeta(
   if (!dbSyncEnabled()) return { meta: null, reachable: false };
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    const timeout = new Promise<null>((resolve) => {
-      timer = setTimeout(() => resolve(null), timeoutMs);
+    const TIMED_OUT = Symbol("timeout");
+    const timeout = new Promise<typeof TIMED_OUT>((resolve) => {
+      timer = setTimeout(() => resolve(TIMED_OUT), timeoutMs);
     });
-    const meta = await Promise.race([fetchSnapshotMeta(), timeout]);
+    const raced = await Promise.race([fetchSnapshotMeta(), timeout]);
     if (timer) clearTimeout(timer);
-    return { meta, reachable: true };
-  } catch {
+    if (raced === TIMED_OUT) {
+      lastMetaError = `snapshot meta timed out after ${timeoutMs}ms`;
+      return { meta: null, reachable: false };
+    }
+    lastMetaError = null;
+    return { meta: raced, reachable: true };
+  } catch (e) {
     if (timer) clearTimeout(timer);
+    lastMetaError = (e as Error).message;
     return { meta: null, reachable: false };
   }
 }

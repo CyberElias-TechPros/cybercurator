@@ -32,7 +32,13 @@ async function handle(req: Request) {
   }
   if (!ok) return err(401, "Authentication required");
 
-  const summaries = await runDueFeeds();
+  let summaries: Awaited<ReturnType<typeof runDueFeeds>>;
+  try {
+    summaries = await runDueFeeds();
+  } catch (e) {
+    console.error("[api/cron/run] unhandled error:", e);
+    return err(500, `Cron run failed: ${(e as Error).message}`);
+  }
   return NextResponse.json({
     ok: true,
     runs: summaries.length,

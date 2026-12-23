@@ -59,6 +59,9 @@ export async function GET() {
       snapshot_reachable: syncStatus.enabled ? remote.reachable : null,
       snapshot_at: remote.meta?.at ?? null,
       snapshot_bytes: remote.meta?.bytes ?? null,
+      snapshot_host: syncStatus.snapshot_host,
+      restore_error: syncStatus.restore_error,
+      meta_error: syncStatus.meta_error,
     };
     out.ok = true;
     out.ms = Date.now() - t0;
