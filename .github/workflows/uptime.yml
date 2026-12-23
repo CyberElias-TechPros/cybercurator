@@ -38,6 +38,7 @@ jobs:
           }
           check "$base/api/health" '"ok":true'
           check "$base/" "APK Vault"
+          check "$base/" "covered daily"
           check "$base/feed.xml" "APK Vault"
           exit "$fail"
 
