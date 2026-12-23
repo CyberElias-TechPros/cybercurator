@@ -329,6 +329,19 @@ function sign(method: string, host: string, path: string, date: Date, payloadHas
 
 const EMPTY_SHA256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
 
+/** Extract S3 <Code>/<Message> from an R2 error body (no credentials). */
+async function readErrorDetail(res: { text(): Promise<string> }): Promise<string> {
+  try {
+    const text = (await res.text()).slice(0, 1000);
+    const code = text.match(/<Code>([^<]+)<\/Code>/)?.[1];
+    if (code) return ` ${code}`;
+    const msg = text.match(/<Message>([^<]+)<\/Message>/)?.[1];
+    return msg ? ` ${msg.slice(0, 120)}` : "";
+  } catch {
+    return "";
+  }
+}
+
 async function r2Get(key: string): Promise<Buffer | null> {
   const { endpoint, bucket } = r2Credentials();
   const host = new URL(endpoint).host;
@@ -344,7 +357,7 @@ async function r2Get(key: string): Promise<Buffer | null> {
     maxBytes: 200_000_000,
   });
   if (res.status === 404) return null;
-  if (!res.ok) throw new Error(`R2 GET failed: ${res.status}`);
+  if (!res.ok) throw new Error(`R2 GET failed: ${res.status}${await readErrorDetail(res)}`);
   const chunks: Buffer[] = [];
   if (res.body) {
     const reader = res.body.getReader();
@@ -379,5 +392,5 @@ async function r2Put(key: string, body: Buffer, contentType: string): Promise<vo
     ssrf: { allowHosts: [new URL(endpoint).hostname] },
     maxBytes: 10_000_000,
   });
-  if (!res.ok) throw new Error(`R2 PUT failed: ${res.status}`);
+  if (!res.ok) throw new Error(`R2 PUT failed: ${res.status}${await readErrorDetail(res)}`);
 }

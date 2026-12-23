@@ -75,6 +75,15 @@ export function Header({
           </form>
 
           <nav className="ml-auto flex items-center gap-2 lg:ml-0" aria-label="Primary">
+            <Link href="/category/android-games" className="mono-label hidden !text-[var(--text-dim)] transition hover:!text-[var(--accent)] lg:block">
+              Games
+            </Link>
+            <Link href="/category/android-apps" className="mono-label hidden !text-[var(--text-dim)] transition hover:!text-[var(--accent)] lg:block">
+              Apps
+            </Link>
+            <Link href="/category/game-blog" className="mono-label hidden !text-[var(--text-dim)] transition hover:!text-[var(--accent)] lg:block">
+              Blog
+            </Link>
             <ThemeToggle />
             <Link href="/feed.xml" className="btn btn-outline btn-pill btn-sm hidden md:inline-flex">
               <RssIcon />

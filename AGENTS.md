@@ -52,6 +52,13 @@ Ollama/custom), media localized to R2/local, and published to the blog.
   tables, `/api/apps*` admin APIs, `/admin/apps` quarantine review.
   No public catalogue or downloads until
   `docs/skills/27-store-v2-gate.md` is signed off.
+- `src/lib/categories.ts` — vertical taxonomy (Android Games /
+  Android Apps / Game Blog): maps free-text stored categories to
+  verticals for homepage sections, header/footer nav, and curated
+  category pages (`/category/android-games` etc.; legacy slugs
+  `games`/`apps`/`blog` alias to the same defs). Starter-feed presets
+  in `admin/feeds/feeds-client.tsx` use the canonical category names
+  (URLs verified live 2026-12-23).
 - `vercel.json` — function `maxDuration`s + ONE daily cron
   (`/api/cron/run`, 06:00 UTC — the Hobby-plan ceiling; hourly cadence
   stays with GitHub Actions, see the scheduler bullet above).

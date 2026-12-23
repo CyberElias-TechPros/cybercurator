@@ -30,13 +30,28 @@ const PROVIDER_OPTIONS = [
   { value: "builtin", label: "Builtin (no AI)" },
 ];
 
-const STARTER_FEEDS = [
-  { name: "9to5Google", url: "https://9to5google.com/feed", category: "Apps" },
-  { name: "Android Police", url: "https://www.androidpolice.com/feed/", category: "Apps" },
-  { name: "Android Authority", url: "https://www.androidauthority.com/feed", category: "Apps" },
-  { name: "XDA Developers", url: "https://www.xda-developers.com/feed", category: "Tech" },
-  { name: "TouchArcade", url: "https://toucharcade.com/feed", category: "Games" },
-  { name: "Nintendo Life", url: "https://www.nintendolife.com/feed", category: "Games" },
+// Verified live 2026-12-23 (each URL fetched and confirmed to return a
+// real feed). Categories use the canonical vertical names from
+// src/lib/categories.ts so one-click adds land in the right section.
+// TouchArcade / Pocket Gamer / IGN / Eurogamer were excluded: their
+// endpoints did not return a feed to the verifier.
+const STARTER_FEEDS: { name: string; url: string; category: string; vertical: string; blurb: string }[] = [
+  { name: "Nintendo Life", url: "https://www.nintendolife.com/feeds/latest", category: "Android Games", vertical: "Games", blurb: "Nintendo & Switch games" },
+  { name: "Destructoid", url: "https://www.destructoid.com/feed/", category: "Android Games", vertical: "Games", blurb: "Games news & guides" },
+  { name: "Push Square", url: "https://www.pushsquare.com/feeds/latest", category: "Android Games", vertical: "Games", blurb: "PlayStation games" },
+  { name: "VG247", url: "https://www.vg247.com/feed", category: "Android Games", vertical: "Games", blurb: "Games news & releases" },
+  { name: "Android Police", url: "https://www.androidpolice.com/feed/", category: "Android Apps", vertical: "Apps", blurb: "Android news, apps & deals" },
+  { name: "9to5Google", url: "https://9to5google.com/feed/", category: "Android Apps", vertical: "Apps", blurb: "Google, Pixel & Android" },
+  { name: "Android Authority", url: "https://www.androidauthority.com/feed/", category: "Android Apps", vertical: "Apps", blurb: "Android news & how-tos" },
+  { name: "XDA Developers", url: "https://www.xda-developers.com/feed/", category: "Android Apps", vertical: "Apps", blurb: "Android dev & software" },
+  { name: "Polygon", url: "https://www.polygon.com/feed/", category: "Game Blog", vertical: "Blog", blurb: "Features & culture writing" },
+  { name: "Rock Paper Shotgun", url: "https://www.rockpapershotgun.com/feed", category: "Game Blog", vertical: "Blog", blurb: "PC gaming writing" },
+];
+
+const STARTER_GROUPS: { vertical: string; label: string }[] = [
+  { vertical: "Games", label: "Games — releases & news" },
+  { vertical: "Apps", label: "Apps — Android software" },
+  { vertical: "Blog", label: "Game blog — guides & features" },
 ];
 
 /**
@@ -108,7 +123,7 @@ function StarterFeeds() {
       await fetch("/api/feeds", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(f),
+        body: JSON.stringify({ name: f.name, url: f.url, category: f.category }),
       });
       window.location.reload();
     } catch {
@@ -118,21 +133,27 @@ function StarterFeeds() {
   return (
     <div className="mb-6">
       <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-[var(--text-dim)]">
-        Starter feeds — one-click add
+        Starter feeds — one-click add (URL-verified)
       </p>
-      <div className="flex flex-wrap gap-2">
-        {STARTER_FEEDS.map((f) => (
-          <button
-            key={f.url}
-            type="button"
-            disabled={adding !== null}
-            onClick={() => add(f)}
-            className="btn btn-outline btn-sm"
-          >
-            {adding === f.url ? "Adding…" : `+ ${f.name}`}
-          </button>
-        ))}
-      </div>
+      {STARTER_GROUPS.map((g) => (
+        <div key={g.vertical} className="mt-3 first:mt-0">
+          <p className="mono-label mb-1.5">{g.label}</p>
+          <div className="flex flex-wrap gap-2">
+            {STARTER_FEEDS.filter((f) => f.vertical === g.vertical).map((f) => (
+              <button
+                key={f.url}
+                type="button"
+                disabled={adding !== null}
+                onClick={() => add(f)}
+                className="btn btn-outline btn-sm"
+                title={`${f.blurb} · ${f.url}`}
+              >
+                {adding === f.url ? "Adding…" : `+ ${f.name}`}
+              </button>
+            ))}
+          </div>
+        </div>
+      ))}
     </div>
   );
 }
@@ -159,12 +180,14 @@ function AddFeedForm({ categories }: { categories: string[] }) {
         name="category"
         placeholder="Category"
         list="cat-list"
-        className="w-24 rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm outline-none focus:border-[var(--accent)]"
+        className="w-36 rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm outline-none focus:border-[var(--accent)]"
       />
       <datalist id="cat-list">
-        {categories.map((c) => (
-          <option key={c} value={c} />
-        ))}
+        {["Android Games", "Android Apps", "Game Blog"]
+          .concat(categories.filter((c) => !["Android Games", "Android Apps", "Game Blog"].includes(c)))
+          .map((c) => (
+            <option key={c} value={c} />
+          ))}
       </datalist>
       <select
         name="preferred_provider"

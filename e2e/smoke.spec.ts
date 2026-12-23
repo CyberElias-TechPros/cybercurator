@@ -134,6 +134,22 @@ test("health reports db_sync status shape", async ({ request }) => {
   expect(typeof body.scheduling?.cron_secret_set).toBe("boolean");
 });
 
+test("verticals: homepage cards link to curated games category with seed story", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("link", { name: /Android Games/i }).first()).toBeVisible();
+  await page.goto("/category/android-games");
+  await expect(page.getByRole("heading", { name: /Android Games/i })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "E2E Seed Story" })).toBeVisible();
+});
+
+test("admin feeds page renders with a feed present (starter presets visible)", async ({ page }) => {
+  await page.request.post("/api/auth", { data: { token: process.env.ADMIN_TOKEN ?? "" } });
+  await page.goto("/admin/feeds");
+  await expect(page.getByRole("heading", { name: "Feeds" })).toBeVisible();
+  await expect(page.getByText("Nintendo Life")).toBeVisible();
+  await expect(page.getByText("Rock Paper Shotgun")).toBeVisible();
+});
+
 test("cron fallback route: auth required, admin bearer runs due feeds", async ({ request }) => {
   const noAuth = await request.get("/api/cron/run");
   expect(noAuth.status()).toBe(401);

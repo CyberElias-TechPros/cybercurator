@@ -191,7 +191,7 @@ insufficiently tested · 4 tested/substantially verified · 5 verified vs criter
 | 22 | Documentation | 3 | 4 | 5 | docs 00–26 + README/AGENTS |
 | 23 | Admin functionality | 2 | 4 | 5 | dashboard/feeds/queue/providers/settings |
 | 24 | Maintainability | 2 | 4 | 5 | strict TS, small modules; ESLint gate in CI (--max-warnings=0) |
-| 25 | Domain (APK store) | 1 | 1 | 4 | content engine + catalogue schema/quarantine intake (phase 1, internal); distribution gated on legal sign-off (B1) |
+| 25 | Domain (APK store) | 1 | 1 | 4 | content engine + catalogue schema/quarantine intake (phase 1, internal) + games/apps/blog vertical tailoring (taxonomy, homepage sections, verified starter feeds); distribution gated on legal sign-off (B1) |
 
 **Blockers (never averaged away):**
 - B1 — Domain/store layer absent vs the stated app-store vision (product-scope blocker; not a defect of v1 content product).
