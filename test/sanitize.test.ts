@@ -59,3 +59,13 @@ describe("sanitizeHtml", () => {
     assert.ok(!out.includes("evil"));
   });
 });
+
+describe("sanitizeHtml responsive images", () => {
+  it("preserves srcset and sizes on images (pipeline-generated variants)", () => {
+    const out = sanitizeHtml(
+      '<img src="/media/a.jpg" srcset="/media/a-640.webp 640w, /media/a-1280.webp 1280w" sizes="(max-width: 768px) 100vw, 768px" loading="lazy" alt="x">'
+    );
+    assert.ok(out.includes('srcset="/media/a-640.webp 640w, /media/a-1280.webp 1280w"'), out);
+    assert.ok(out.includes('sizes="(max-width: 768px) 100vw, 768px"'), out);
+  });
+});

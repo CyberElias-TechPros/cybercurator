@@ -34,6 +34,10 @@ Ollama/custom), media localized to R2/local, and published to the blog.
   pinging `/api/run` (Bearer `ADMIN_TOKEN` accepted).
 - `.github/workflows/uptime.yml` — external probe every 10 min of
   `/api/health` + home + RSS; failures open an "Uptime check failed" issue.
+- `public/sw.js` — service worker (network-first pages w/ offline
+  fallback, stale-while-revalidate static/images; /api + /admin never
+  cached). Pipeline generates 640/1280 WebP variants via sharp at
+  localize time (best-effort, never blocks publishing).
 - `vercel.json` — function `maxDuration`s only (no crons — scheduling
   is external/self-hosted, see invariant 7).
 - `docs/skills/` — **24 expert-skill playbooks** (SRE, security, data, API,

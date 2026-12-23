@@ -168,3 +168,28 @@ async function r2Put(bytes: ArrayBuffer, mime: string, key: string): Promise<Sto
     storage: "r2" as const,
   };
 }
+
+/**
+ * Generate WebP resize variants at the given widths (skipping widths >=
+ * the source width). Progressive enhancement: callers wrap in try/catch —
+ * a failure here must never block media localization. GIFs are skipped by
+ * callers (a static WebP variant would flatten animation).
+ */
+export async function makeWebpVariants(
+  bytes: ArrayBuffer,
+  widths: number[]
+): Promise<Map<number, ArrayBuffer>> {
+  const sharp = (await import("sharp")).default;
+  const input = Buffer.from(bytes);
+  const meta = await sharp(input).metadata();
+  const out = new Map<number, ArrayBuffer>();
+  for (const w of widths) {
+    if (meta.width && meta.width <= w) continue;
+    const buf = await sharp(input)
+      .resize({ width: w, withoutEnlargement: true })
+      .webp({ quality: 78 })
+      .toBuffer();
+    out.set(w, buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength));
+  }
+  return out;
+}

@@ -72,7 +72,7 @@ const ALLOWED_TAGS = new Set([
 const VOID_TAGS = new Set(["img", "br"]);
 const ALLOWED_ATTRS: Record<string, Set<string>> = {
   a: new Set(["href", "title", "rel", "target"]),
-  img: new Set(["src", "alt", "loading", "width", "height"]),
+  img: new Set(["src", "alt", "loading", "width", "height", "srcset", "sizes"]),
   p: new Set(["class"]),
   pre: new Set(["class"]),
   code: new Set(["class"]),
@@ -312,3 +312,14 @@ export function honestUserAgent(): string {
 
 export const BROWSER_USER_AGENT =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36";
+
+/** Build an <img> srcset from stored responsive variants (640w/1280w), if any. */
+export function imageSrcSet(
+  v640: string | null | undefined,
+  v1280: string | null | undefined
+): string | undefined {
+  const parts: string[] = [];
+  if (v640) parts.push(`${v640} 640w`);
+  if (v1280) parts.push(`${v1280} 1280w`);
+  return parts.length > 0 ? parts.join(", ") : undefined;
+}

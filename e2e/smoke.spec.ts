@@ -76,6 +76,24 @@ test("health endpoint reports ok", async ({ request }) => {
   expect(body.ok).toBe(true);
 });
 
+test("service worker activates and serves cached page offline", async ({ page }) => {
+  await page.goto("/");
+  await expect
+    .poll(
+      () =>
+        page.evaluate(async () => {
+          const reg = await navigator.serviceWorker.getRegistration();
+          return reg?.active?.state ?? null;
+        }),
+      { timeout: 15_000 }
+    )
+    .toBe("activated");
+  await page.reload(); // controlled navigation: SW caches the home page
+  await page.context().setOffline(true);
+  await page.reload();
+  await expect(page.getByRole("heading", { level: 1 })).toContainText(/APKs/i);
+});
+
 test("no horizontal overflow at mobile width", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto("/");

@@ -182,7 +182,7 @@ insufficiently tested · 4 tested/substantially verified · 5 verified vs criter
 | 13 | Security | 1 | 4 | 5 | PR #1 hardening; residual accepted risks §6J |
 | 14 | Privacy | 1 | 3 | 5 | no trackers; privacy page added adopting PR; no DSAR flow (no accounts) |
 | 15 | Accessibility | 1 | 3 | 5 | skip-link/focus/aria + axe gate in CI (e2e.yml); manual screen-reader testing still absent |
-| 16 | Performance | 2 | 4 | 5 | self-hosted fonts, lazy img; no field CWV (RUM) |
+| 16 | Performance | 2 | 4 | 5 | self-hosted fonts, WebP responsive variants + SW offline cache; no field CWV (RUM) |
 | 17 | Reliability | 1 | 4 | 5 | breaker+fallbacks to builtin; restore drills manual |
 | 18 | Testing | 0 | 3 | 4 | 21 unit tests + Playwright smoke/a11y gate in CI (e2e.yml) |
 | 19 | Infrastructure | 2 | 4 | 5 | Vercel+Actions+R2, env hygiene |
@@ -209,7 +209,7 @@ Foundations first (data integrity → auth → core flows → hardening):
 3. ~~**Lint gate in CI**~~ — DONE: ESLint flat config (core-web-vitals + TS), zero-warning gate in ci.yml. (#24)
 4. **Store v2 sequence** (doc 25 §5): legal review → catalogue schema (apps/versions/assets/signatures) → intake+scan quarantine → public app pages (long-tail titles, version archives) → only then downloads.
 5. **Community v3**: accounts (full §18.3 lifecycle: verify, reset, revoke, delete) → comments with moderation queue (Domain 26) → bookmarks.
-6. **Offline/service-worker + responsive image variants** — performance tier-up.
+6. ~~**Offline/service-worker + responsive image variants**~~ — DONE: hand-rolled `public/sw.js` (network-first pages + offline fallback, SWR static/images; /api + /admin never cached) + sharp-generated 640/1280 WebP variants at localize time (og columns + in-body srcset).
 7. **Search relevance** (FTS5) when corpus size justifies it; **privacy analytics** only with consent model decided.
 
 ## 9. Production-readiness gates (all must pass; scores never override)
