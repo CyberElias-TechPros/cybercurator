@@ -12,7 +12,10 @@ const SECURITY_HEADERS = [
     // self-hosted at runtime. Images/media come from arbitrary publisher
     // hosts (localized to R2/local, but hotlinked og images may remain).
     // AdSense domains are allow-listed narrowly for the loader in
-    // src/app/layout.tsx (ads render in cross-origin iframes).
+    // src/app/layout.tsx (ads render in cross-origin iframes); ep2 is
+    // Google's ad-traffic-quality script, static.cloudflareinsights.com
+    // is Cloudflare Web Analytics' cookieless beacon (auto-injected at
+    // the edge — without the allow-list it just logs CSP violations).
     value: [
       "default-src 'self'",
       "script-src 'self' 'unsafe-inline' https://pagead2.googlesyndication.com https://www.googletagmanager.com https://www.google-analytics.com",

@@ -42,7 +42,9 @@ export default function PrivacyPage() {
             <p>
               Our hosting provider processes standard operational logs (such as request timestamps and
               status codes) to run and secure the service. We use these logs to diagnose errors and abuse,
-              not to build visitor profiles.
+              not to build visitor profiles. We also use Cloudflare Web Analytics, which collects
+              aggregate, cookieless performance data (such as page views and load times) without
+              identifying individual visitors.
             </p>
 
             <h2>Operator sign-in</h2>
