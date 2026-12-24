@@ -249,6 +249,34 @@ export async function readResponseTextCapped(res: Response, maxBytes: number): P
 }
 
 /** One request pinned to a previously validated IP (no second DNS answer). */
+type PinnedLookupCallback = (
+  err: NodeJS.ErrnoException | null,
+  address: string | { address: string; family: number }[],
+  family?: number
+) => void;
+
+/**
+ * DNS `lookup` pinned to one pre-validated IP. Honors BOTH Node call
+ * contracts: classic `(address, family)` and the `autoSelectFamily`
+ * form (default on modern Node) which passes `{ all: true }` and
+ * expects an array of `{ address, family }`. Returning a bare string
+ * for the `all` form makes net iterate the string's characters and
+ * throw ERR_INVALID_IP_ADDRESS ("Invalid IP address: undefined") —
+ * which broke every real-hostname fetch (IP literals skip lookup, so
+ * loopback-only local proofs never hit it).
+ */
+export function pinnedLookup(ip: string) {
+  const family = isIP(ip);
+  return (_hostname: string, options: unknown, callback: PinnedLookupCallback) => {
+    const cb = (typeof options === "function" ? options : callback) as PinnedLookupCallback;
+    if (typeof options === "object" && options !== null && (options as { all?: unknown }).all) {
+      cb(null, [{ address: ip, family }]);
+    } else {
+      cb(null, ip, family);
+    }
+  };
+}
+
 function pinnedRequest(
   parsed: URL,
   ip: string,
@@ -258,14 +286,7 @@ function pinnedRequest(
   return new Promise((resolve, reject) => {
     const isHttps = parsed.protocol === "https:";
     const port = parsed.port ? Number(parsed.port) : isHttps ? 443 : 80;
-    type LookupCb = (err: NodeJS.ErrnoException | null, address: string, family: number) => void;
-    const lookup = (_hostname: string, _options: unknown, callback: LookupCb) => {
-      if (typeof _options === "function") {
-        (_options as unknown as LookupCb)(null, ip, isIP(ip));
-        return;
-      }
-      callback(null, ip, isIP(ip));
-    };
+    const lookup = pinnedLookup(ip);
     const req = (isHttps ? https.request : http.request)(
       {
         protocol: parsed.protocol,
