@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { isBlockedIp } from "../src/lib/ssrf.ts";
+import { isBlockedIp, pinnedLookup } from "../src/lib/ssrf.ts";
 
 describe("isBlockedIp", () => {
   const blocked = [
@@ -30,5 +30,47 @@ describe("isBlockedIp", () => {
 
   it("allows public addresses", () => {
     for (const ip of allowed) assert.equal(isBlockedIp(ip), false, ip);
+  });
+});
+
+describe("pinnedLookup", () => {
+  function callLookup(ip: string, options: unknown) {
+    const lookup = pinnedLookup(ip);
+    const calls: { err: unknown; address: unknown; family: unknown }[] = [];
+    const cb = (err: unknown, address: unknown, family?: unknown) => {
+      calls.push({ err, address, family });
+    };
+    lookup("example.com", options, cb as never);
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].err, null);
+    return calls[0];
+  }
+
+  it("classic form returns (address, family)", () => {
+    const r = callLookup("172.67.73.174", {});
+    assert.equal(r.address, "172.67.73.174");
+    assert.equal(r.family, 4);
+  });
+
+  it("autoSelectFamily { all: true } form returns an array (ERR_INVALID_IP_ADDRESS regression)", () => {
+    const r = callLookup("172.67.73.174", { all: true });
+    assert.deepEqual(r.address, [{ address: "172.67.73.174", family: 4 }]);
+  });
+
+  it("two-argument form returns the classic result", () => {
+    const lookup = pinnedLookup("203.0.113.9");
+    let seen: unknown[] | null = null;
+    (lookup as (h: string, c: (e: unknown, a: unknown, f?: unknown) => void) => void)(
+      "example.com",
+      (e, a, f) => {
+        seen = [e, a, f];
+      }
+    );
+    assert.deepEqual(seen, [null, "203.0.113.9", 4]);
+  });
+
+  it("reports family 6 for IPv6 pins", () => {
+    const r = callLookup("2606:4700:20::ac43:49ae", { all: true });
+    assert.deepEqual(r.address, [{ address: "2606:4700:20::ac43:49ae", family: 6 }]);
   });
 });
