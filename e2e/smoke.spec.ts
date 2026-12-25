@@ -1,5 +1,7 @@
 import { test, expect } from "./fixtures";
 import { E2E_SLUG } from "./seed";
+import { DatabaseSync } from "node:sqlite";
+import path from "node:path";
 
 // Public-copy invariant (PRs #8/#9): internal mechanics never reach indexable pages.
 const LEXICON = [
@@ -139,6 +141,31 @@ test("verticals: homepage cards link to curated games category with seed story",
   await expect(page.getByRole("link", { name: /Android Games/i }).first()).toBeVisible();
   await page.goto("/category/android-games");
   await expect(page.getByRole("heading", { name: /Android Games/i })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "E2E Seed Story" })).toBeVisible();
+});
+
+test("verticals: empty curated vertical renders an empty state, not a 404", async ({ page }) => {
+  // The seed only publishes a Games story, so Android Apps has no
+  // mapped categories yet — nav links there must not 404.
+  const res = await page.goto("/category/android-apps");
+  expect(res?.status()).toBe(200);
+  await expect(page.getByRole("heading", { name: /Android Apps/i })).toBeVisible();
+  await expect(page.getByText("Nothing here yet")).toBeVisible();
+});
+
+test("category: unknown slug still 404s", async ({ page }) => {
+  const res = await page.goto("/category/definitely-not-a-real-category");
+  expect(res?.status()).toBe(404);
+});
+
+test("post page resolves a published post by numeric id", async ({ page }) => {
+  const dataDir = process.env.DATA_DIR;
+  expect(dataDir).toBeTruthy();
+  const db = new DatabaseSync(path.join(dataDir as string, "cybercurator.db"));
+  const row = db.prepare("SELECT id FROM posts WHERE published_slug = ?").get(E2E_SLUG) as { id: number };
+  db.close();
+  const res = await page.goto(`/post/${row.id}`);
+  expect(res?.status()).toBe(200);
   await expect(page.getByRole("heading", { name: "E2E Seed Story" })).toBeVisible();
 });
 

@@ -56,7 +56,7 @@ function recordSyncError(message: string): void {
   } catch { /* ignore */ }
 }
 
-const MERGE_TABLES = ["feeds", "posts", "settings", "runs", "provider_stats", "schema_migrations"] as const;
+const MERGE_TABLES = ["feeds", "posts", "settings", "runs", "provider_stats", "schema_migrations", "apps", "app_versions", "error_events"] as const;
 
 async function fetchSnapshotMeta(): Promise<{ sha256: string; bytes: number; at: number } | null> {
   const raw = await r2Get(SNAPSHOT_META_KEY);
@@ -180,41 +180,95 @@ export function ensureDbReady(): Promise<void> {
  * upload it to R2. Best-effort: returns false instead of throwing so a
  * snapshot failure never blocks the curation pipeline.
  */
-export async function publishDbSnapshot(): Promise<boolean> {
+/** Merge the current remote snapshot into the local DB (INSERT OR IGNORE
+ *  semantics: local rows win, remote-only rows are added) and adopt its
+ *  digest as known. Used to heal after another instance published first. */
+async function mergeRemoteIntoLocal(): Promise<boolean> {
+  try {
+    const bytes = await r2Get(SNAPSHOT_KEY);
+    if (!bytes) return false;
+    const file = localDbFile();
+    const tmpSnap = file.replace(/\.db$/, "-restore.db");
+    fs.writeFileSync(tmpSnap, bytes);
+    try {
+      mergeSnapshotIntoLocal(tmpSnap, file);
+    } finally {
+      try { fs.unlinkSync(tmpSnap); } catch { /* ignore */ }
+    }
+    knownRemoteSha = createHash("sha256").update(bytes).digest("hex");
+    return true;
+  } catch (e) {
+    console.warn("[db-sync] merge-heal failed:", (e as Error).message);
+    return false;
+  }
+}
+
+async function publishOnce(): Promise<boolean> {
   if (!dbSyncEnabled()) return true; // local FS is already persistent
   try {
     await ensureDbReady();
-    const tmp = localDbFile().replace(/\.db$/, "-snapshot.db");
-    db().exec(`VACUUM INTO '${tmp.replace(/'/g, "''")}'`);
-    const bytes = fs.readFileSync(tmp);
-    try {
-      // Lost-update guard: if the remote snapshot changed since this
-      // process last restored/published (another instance won the race),
-      // do NOT overwrite it with our older state. The next boot merges.
-      const remote = await fetchSnapshotMeta().catch(() => null);
-      if (remote && knownRemoteSha && remote.sha256 !== knownRemoteSha) {
-        console.warn("[db-sync] remote snapshot changed externally — skipping overwrite to avoid data loss");
+    const makeSnapshot = (): Buffer => {
+      const tmp = localDbFile().replace(/\.db$/, "-snapshot.db");
+      db().exec(`VACUUM INTO '${tmp.replace(/'/g, "''")}'`);
+      try {
+        return fs.readFileSync(tmp);
+      } finally {
+        try { fs.unlinkSync(tmp); } catch { /* ignore */ }
+      }
+    };
+    let bytes = makeSnapshot();
+    // Lost-update guard: if the remote snapshot changed since this
+    // process last restored/published (another instance won the race),
+    // merge it in and publish the union instead of overwriting blindly.
+    // Skipping WITHOUT adopting the remote digest (the old behavior)
+    // permanently poisoned the instance: every later publish kept
+    // failing the guard and its writes (settings saves included) were
+    // silently lost when the instance recycled.
+    const remote = await fetchSnapshotMeta().catch(() => null);
+    if (remote && knownRemoteSha && remote.sha256 !== knownRemoteSha) {
+      console.warn("[db-sync] remote snapshot changed externally — merging and retrying publish");
+      if (await mergeRemoteIntoLocal()) {
+        bytes = makeSnapshot();
+      } else {
         lastPublish = { ok: false, at: Date.now(), error: "remote snapshot changed externally (lost-update guard)" };
         recordSyncError("[db-sync] publish skipped: remote snapshot changed externally (lost-update guard)");
         return false;
       }
-      const digest = createHash("sha256").update(bytes).digest("hex");
-      const meta = JSON.stringify({ sha256: digest, bytes: bytes.length, at: Date.now() });
-      await r2Put(SNAPSHOT_META_KEY, Buffer.from(meta), "application/json");
-      await r2Put(SNAPSHOT_KEY, bytes, "application/octet-stream");
-      knownRemoteSha = digest;
-      lastPublish = { ok: true, at: Date.now(), error: null };
-      console.log(`[db-sync] published DB snapshot to R2 (${bytes.length} bytes)`);
-      return true;
-    } finally {
-      try { fs.unlinkSync(tmp); } catch { /* ignore */ }
     }
+    const digest = createHash("sha256").update(bytes).digest("hex");
+    const meta = JSON.stringify({ sha256: digest, bytes: bytes.length, at: Date.now() });
+    await r2Put(SNAPSHOT_META_KEY, Buffer.from(meta), "application/json");
+    await r2Put(SNAPSHOT_KEY, bytes, "application/octet-stream");
+    knownRemoteSha = digest;
+    lastPublish = { ok: true, at: Date.now(), error: null };
+    console.log(`[db-sync] published DB snapshot to R2 (${bytes.length} bytes)`);
+    return true;
   } catch (e) {
     const msg = (e as Error).message;
     console.warn("[db-sync] publish failed:", msg);
     lastPublish = { ok: false, at: Date.now(), error: msg };
     recordSyncError(`[db-sync] publish failed: ${msg}`);
     return false;
+  }
+}
+
+/** Serialize publishes so concurrent writes can't interleave VACUUM/PUT
+ *  (or race a heal-merge halfway through). Extra callers queue behind the
+ *  in-flight publish, then snapshot the freshest DB state. */
+let publishInFlight: Promise<boolean> | null = null;
+
+export async function publishDbSnapshot(): Promise<boolean> {
+  if (publishInFlight) {
+    try { await publishInFlight; } catch { /* the queued publish supersedes it */ }
+  }
+  const mine = publishOnce();
+  publishInFlight = mine;
+  try {
+    return await mine;
+  } finally {
+    // Identity check: a caller that queued behind us may already have
+    // registered its own publish — never clobber its slot.
+    if (publishInFlight === mine) publishInFlight = null;
   }
 }
 

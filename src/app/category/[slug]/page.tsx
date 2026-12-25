@@ -70,7 +70,20 @@ export default async function CategoryPage({
   // them; legacy slugs match their exact stored category name.
   const def = verticalForSlug(slug);
   const vNames = def ? verticalNames(allCategories, def.id) : null;
-  if (vNames && vNames.length === 0) notFound();
+  // 404 policy: curated verticals always render (the empty state below
+  // covers "nothing published yet"); a stored category also renders its
+  // empty state. Only slugs matching no vertical and no stored category
+  // (in any status) are genuine 404s.
+  if (!def) {
+    const known = d
+      .prepare(
+        `SELECT 1 AS one FROM posts
+         WHERE category IS NOT NULL AND category != ''
+           AND lower(replace(category, ' ', '-')) = ? LIMIT 1`
+      )
+      .get(slug);
+    if (!known) notFound();
+  }
 
   const where: string[] = ["status = 'published'"];
   const baseParams: string[] = [];
@@ -85,14 +98,18 @@ export default async function CategoryPage({
     where.push("llm_provider = ?");
     baseParams.push(provider);
   }
-  const matches = d
-    .prepare(
-      `SELECT * FROM posts WHERE ${where.join(" AND ")}
-       ORDER BY published_at ${sortAsc ? "ASC" : "DESC"} LIMIT 60`
-    )
-    .all(...baseParams) as unknown as PostRow[];
-
-  if (matches.length === 0) notFound();
+  // An empty vertical (no stored category maps to it yet) skips the
+  // query entirely — `category IN ()` would be invalid SQL — and falls
+  // through to the empty state instead of 404ing.
+  const matches =
+    vNames && vNames.length === 0
+      ? ([] as PostRow[])
+      : (d
+          .prepare(
+            `SELECT * FROM posts WHERE ${where.join(" AND ")}
+             ORDER BY published_at ${sortAsc ? "ASC" : "DESC"} LIMIT 60`
+          )
+          .all(...baseParams) as unknown as PostRow[]);
 
   const label = slug.replace(/-/g, " ");
   const current = def?.name ?? matches[0]?.category ?? label;
@@ -202,6 +219,9 @@ export default async function CategoryPage({
             <div className="glass p-5">
               <p className="eyebrow">Category</p>
               <ul className="mt-2">
+                {allCategories.length === 0 && (
+                  <li className="py-2.5 text-sm text-[var(--text-dim)]">No published categories yet</li>
+                )}
                 {allCategories.map((r) => {
                   const active =
                     slugifyCategory(r.category) === slug ||
@@ -237,11 +257,23 @@ export default async function CategoryPage({
               Showing {matches.length.toLocaleString()} of {totalInCategory.toLocaleString()} stories
               
             </p>
-            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3">
-              {matches.map((p) => (
-                <PostCard key={p.id} post={p} />
-              ))}
-            </div>
+            {matches.length === 0 ? (
+              <div className="glass p-10 text-center sm:p-14">
+                <p className="font-display text-3xl font-bold uppercase">Nothing here yet</p>
+                <p className="mx-auto mt-2 max-w-sm text-sm text-[var(--text-dim)]">
+                  No published stories in {current} yet — fresh coverage lands daily. Check back soon.
+                </p>
+                <Link href="/" className="btn btn-primary btn-pill btn-sm mt-5 inline-flex">
+                  Read the latest stories
+                </Link>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3">
+                {matches.map((p) => (
+                  <PostCard key={p.id} post={p} />
+                ))}
+              </div>
+            )}
           </div>
         </div>
       </main>
