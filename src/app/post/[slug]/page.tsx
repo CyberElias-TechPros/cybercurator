@@ -43,14 +43,14 @@ function postPath(post: PostRow): string {
   return `/post/${post.published_slug ?? post.id}`;
 }
 
-function findPublishedPost(slug: string): PostRow | undefined {
-  const d = db();
-  const bySlug = d
+async function findPublishedPost(slug: string): Promise<PostRow | undefined> {
+  const d = await db();
+  const bySlug = await d
     .prepare("SELECT * FROM posts WHERE status = 'published' AND published_slug = ?")
     .get(slug) as unknown as PostRow | undefined;
   if (bySlug) return bySlug;
   if (/^\d+$/.test(slug)) {
-    return d
+    return await d
       .prepare("SELECT * FROM posts WHERE status = 'published' AND id = ?")
       .get(parseInt(slug, 10)) as unknown as PostRow | undefined;
   }
@@ -59,7 +59,7 @@ function findPublishedPost(slug: string): PostRow | undefined {
 
 export async function generateMetadata({ params }: { params: Promise<Params> }): Promise<Metadata> {
   const { slug } = await params;
-  const post = findPublishedPost(slug);
+  const post = await findPublishedPost(slug);
   if (!post) return {};
 
   const postUrl = absFor(postPath(post));
@@ -168,8 +168,8 @@ function postJsonLd(post: PostRow): object {
 
 export default async function PostPage({ params }: { params: Promise<Params> }) {
   const { slug } = await params;
-  const d = db();
-  const post = findPublishedPost(slug);
+  const d = await db();
+  const post = await findPublishedPost(slug);
   if (!post) notFound();
 
   // View counter (drives "Most read" + sort=popular). UA sniff only — no
@@ -177,16 +177,16 @@ export default async function PostPage({ params }: { params: Promise<Params> }) 
   const ua = (await headers()).get("user-agent") ?? "";
   if (!isBotUserAgent(ua)) {
     try {
-      d.prepare("UPDATE posts SET view_count = COALESCE(view_count, 0) + 1 WHERE id = ?").run(post.id);
+      await d.prepare("UPDATE posts SET view_count = COALESCE(view_count, 0) + 1 WHERE id = ?").run(post.id);
     } catch {
       // best-effort counter: never break the read path
     }
   }
 
-  const feed = d.prepare("SELECT name FROM feeds WHERE id = ?").get(post.feed_id) as
+  const feed = await d.prepare("SELECT name FROM feeds WHERE id = ?").get(post.feed_id) as
     | unknown as { name: string }
     | undefined;
-  const related = d
+  const related = await d
     .prepare(
       `SELECT * FROM posts
        WHERE status = 'published' AND id != ? AND (category = ? OR feed_id = ?)

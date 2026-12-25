@@ -18,16 +18,16 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
   const status = String(body?.status ?? "");
   if (status !== "approved" && status !== "rejected")
     return err(400, "status must be 'approved' or 'rejected'");
-  const d = db();
-  const ver = d.prepare("SELECT * FROM app_versions WHERE id = ?").get(id) as
+  const d = await db();
+  const ver = await d.prepare("SELECT * FROM app_versions WHERE id = ?").get(id) as
     | { status: string }
     | undefined;
   if (!ver) return err(404, "Version not found");
   if (ver.status !== "quarantined")
     return err(409, `Version is already ${ver.status}; only quarantined versions can be reviewed`);
-  d.prepare("UPDATE app_versions SET status = ?, updated_at = ? WHERE id = ?").run(status, now(), id);
+  await d.prepare("UPDATE app_versions SET status = ?, updated_at = ? WHERE id = ?").run(status, now(), id);
   await syncDb();
-  const row = d.prepare("SELECT * FROM app_versions WHERE id = ?").get(id) as Record<
+  const row = await d.prepare("SELECT * FROM app_versions WHERE id = ?").get(id) as Record<
     string,
     unknown
   >;

@@ -129,9 +129,9 @@ const NUMERIC_KEYS = new Set(["fullTextMinWords", "spinMinWords"]);
 
 export { parseStoredBool } from "./utils";
 
-export function getSettings(): Settings {
-  const d = db();
-  const rows = d.prepare("SELECT key, value FROM settings").all() as {
+export async function getSettings(): Promise<Settings> {
+  const d = await db();
+  const rows = (await d.prepare("SELECT key, value FROM settings").all()) as {
     key: string;
     value: string;
   }[];
@@ -250,9 +250,9 @@ export function autoChainDisplay(s: Settings): string {
   ).join(" → ");
 }
 
-export function saveSetting(key: string, value: string) {
-  const d = db();
-  d
+export async function saveSetting(key: string, value: string): Promise<void> {
+  const d = await db();
+  await d
     .prepare(
       `INSERT INTO settings (key, value) VALUES (?, ?)
        ON CONFLICT(key) DO UPDATE SET value = excluded.value`
@@ -260,12 +260,12 @@ export function saveSetting(key: string, value: string) {
     .run(key, String(value));
 }
 
-export function setSetting(key: string, value: string | number | boolean) {
-  saveSetting(key, typeof value === "boolean" ? (value ? "1" : "0") : String(value));
+export async function setSetting(key: string, value: string | number | boolean): Promise<void> {
+  await saveSetting(key, typeof value === "boolean" ? (value ? "1" : "0") : String(value));
 }
 
-export function resetSettings() {
-  db().exec(`DELETE FROM settings`);
+export async function resetSettings(): Promise<void> {
+  await (await db()).exec(`DELETE FROM settings`);
 }
 
 export { now };

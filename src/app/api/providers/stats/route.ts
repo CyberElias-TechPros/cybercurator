@@ -17,8 +17,8 @@ export async function GET(req: Request) {
   const windowMin = Math.max(1, Math.min(43_200, parseInt(url.searchParams.get("window") ?? "60", 10) || 60));
   const since = now() - windowMin * 60_000;
 
-  const d = db();
-  const rows = d
+  const d = await db();
+  const rows = await d
     .prepare(
       `SELECT
          provider,
@@ -57,7 +57,7 @@ export async function GET(req: Request) {
   });
 
   // Recent failures, newest first, for the "what's rate-limited now" view.
-  const recentFailures = d
+  const recentFailures = await d
     .prepare(
       `SELECT provider, detail, created_at
        FROM provider_stats

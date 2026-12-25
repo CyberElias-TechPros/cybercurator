@@ -15,8 +15,8 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
   const body = await req.json().catch(() => null);
   if (!body) return err(400, "Empty body");
 
-  const d = db();
-  const existing = d.prepare("SELECT * FROM feeds WHERE id = ?").get(id) as Record<string, unknown> | undefined;
+  const d = await db();
+  const existing = await d.prepare("SELECT * FROM feeds WHERE id = ?").get(id) as Record<string, unknown> | undefined;
   if (!existing) return err(404, "Feed not found");
 
   const sets: string[] = [];
@@ -64,10 +64,10 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
   }
 
   if (sets.length) {
-    d.prepare(`UPDATE feeds SET ${sets.join(", ")} WHERE id = ?`).run(...values, id);
+    await d.prepare(`UPDATE feeds SET ${sets.join(", ")} WHERE id = ?`).run(...values, id);
   }
 
-  const updated = d.prepare("SELECT * FROM feeds WHERE id = ?").get(id);
+  const updated = await d.prepare("SELECT * FROM feeds WHERE id = ?").get(id);
   await syncDb();
   return NextResponse.json(updated);
 }
@@ -79,12 +79,12 @@ export async function DELETE(req: Request, ctx: { params: Promise<{ id: string }
   const id = parseInt(idStr, 10);
   if (!id) return err(400, "Bad feed id");
 
-  const d = db();
-  const existing = d.prepare("SELECT id FROM feeds WHERE id = ?").get(id);
+  const d = await db();
+  const existing = await d.prepare("SELECT id FROM feeds WHERE id = ?").get(id);
   if (!existing) return err(404, "Feed not found");
 
   // cascade deletes posts + runs
-  d.prepare("DELETE FROM feeds WHERE id = ?").run(id);
+  await d.prepare("DELETE FROM feeds WHERE id = ?").run(id);
   await syncDb();
   return NextResponse.json({ ok: true });
 }

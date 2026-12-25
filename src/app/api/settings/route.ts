@@ -25,7 +25,7 @@ function publicSettings(s: Settings) {
 // six gateways sequentially and slowed every settings load by seconds.
 export async function GET(req: Request) {
   if (!isAuthed(req)) return err(401, "Not authenticated");
-  const payload: Record<string, unknown> = { settings: publicSettings(getSettings()) };
+  const payload: Record<string, unknown> = { settings: publicSettings(await getSettings()) };
   if (wantsProbe(req)) payload.providerStatus = await probeProviders();
   return NextResponse.json(payload);
 }
@@ -47,7 +47,7 @@ export async function PUT(req: Request) {
 
   if (body.rewriteProvider !== undefined) {
     if (!PROVIDERS.includes(body.rewriteProvider)) return err(400, `Invalid rewriteProvider "${body.rewriteProvider}"`);
-    setSetting("rewriteProvider", body.rewriteProvider);
+    await setSetting("rewriteProvider", body.rewriteProvider);
   }
   for (const k of [
     "kiloBaseUrl", "kiloModel", "grexBaseUrl", "grexModel", "hordeUrl",
@@ -55,39 +55,39 @@ export async function PUT(req: Request) {
     "customBaseUrl", "customModel", "telegramChatId",
   ] as const) {
     const v = str(k);
-    if (v !== undefined) setSetting(k, v);
+    if (v !== undefined) await setSetting(k, v);
   }
   // Bot token: only overwrite when a real new value is supplied (the UI
   // sends the redacted mask when unchanged). Empty string clears it.
   if (body.telegramBotToken !== undefined) {
     const v = String(body.telegramBotToken);
-    if (v && v !== "••••••••") setSetting("telegramBotToken", v);
-    else if (v === "") setSetting("telegramBotToken", "");
+    if (v && v !== "••••••••") await setSetting("telegramBotToken", v);
+    else if (v === "") await setSetting("telegramBotToken", "");
   }
   // Webhook URL: same mask protocol as the bot token.
   if (body.webhookUrl !== undefined) {
     const v = String(body.webhookUrl);
-    if (v && v !== "••••••••") setSetting("webhookUrl", v);
-    else if (v === "") setSetting("webhookUrl", "");
+    if (v && v !== "••••••••") await setSetting("webhookUrl", v);
+    else if (v === "") await setSetting("webhookUrl", "");
   }
   if (body.rewriteStyle !== undefined) {
     if (!REWRITE_STYLES.includes(body.rewriteStyle)) return err(400, `Invalid rewriteStyle "${body.rewriteStyle}"`);
-    setSetting("rewriteStyle", body.rewriteStyle);
+    await setSetting("rewriteStyle", body.rewriteStyle);
   }
   if (body.mediaStorage !== undefined) {
     if (!MEDIA_STORAGE_OPTIONS.includes(body.mediaStorage)) return err(400, `Invalid mediaStorage "${body.mediaStorage}"`);
-    setSetting("mediaStorage", body.mediaStorage);
+    await setSetting("mediaStorage", body.mediaStorage);
   }
   const bool = (v: unknown, fallback: boolean) =>
     typeof v === "boolean" ? v : parseStoredBool(String(v), fallback);
-  if (body.linkToSource !== undefined) setSetting("linkToSource", bool(body.linkToSource, true));
-  if (body.autoPublish !== undefined) setSetting("autoPublish", bool(body.autoPublish, false));
+  if (body.linkToSource !== undefined) await setSetting("linkToSource", bool(body.linkToSource, true));
+  if (body.autoPublish !== undefined) await setSetting("autoPublish", bool(body.autoPublish, false));
   const ftw = num("fullTextMinWords", 0, 100_000);
-  if (ftw !== undefined) setSetting("fullTextMinWords", ftw);
+  if (ftw !== undefined) await setSetting("fullTextMinWords", ftw);
   const smw = num("spinMinWords", 0, 100_000);
-  if (smw !== undefined) setSetting("spinMinWords", smw);
+  if (smw !== undefined) await setSetting("spinMinWords", smw);
 
-  const payload: Record<string, unknown> = { settings: publicSettings(getSettings()) };
+  const payload: Record<string, unknown> = { settings: publicSettings(await getSettings()) };
   if (wantsProbe(req)) payload.providerStatus = await probeProviders();
   await syncDb();
   return NextResponse.json(payload);
@@ -98,7 +98,7 @@ export async function PUT(req: Request) {
 export async function POST(req: Request) {
   if (!isAuthed(req)) return err(401, "Not authenticated");
   const { db } = await import("@/lib/db");
-  db().exec(`DELETE FROM settings`);
+  await (await db()).exec(`DELETE FROM settings`);
   await syncDb();
-  return NextResponse.json({ settings: publicSettings(getSettings()) });
+  return NextResponse.json({ settings: publicSettings(await getSettings()) });
 }

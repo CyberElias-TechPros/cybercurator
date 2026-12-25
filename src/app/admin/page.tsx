@@ -9,14 +9,14 @@ export const dynamic = "force-dynamic";
 
 export default async function AdminDashboard() {
   await requireAdmin();
-  const d = db();
-  const feeds = d.prepare("SELECT COUNT(*) AS c FROM feeds").get() as { c: number };
-  const activeFeeds = d.prepare("SELECT COUNT(*) AS c FROM feeds WHERE active = 1").get() as { c: number };
-  const published = d.prepare("SELECT COUNT(*) AS c FROM posts WHERE status = 'published'").get() as { c: number };
-  const ready = d.prepare("SELECT COUNT(*) AS c FROM posts WHERE status = 'ready'").get() as { c: number };
-  const failed = d.prepare("SELECT COUNT(*) AS c FROM posts WHERE status = 'failed'").get() as { c: number };
+  const d = await db();
+  const feeds = await d.prepare("SELECT COUNT(*) AS c FROM feeds").get() as { c: number };
+  const activeFeeds = await d.prepare("SELECT COUNT(*) AS c FROM feeds WHERE active = 1").get() as { c: number };
+  const published = await d.prepare("SELECT COUNT(*) AS c FROM posts WHERE status = 'published'").get() as { c: number };
+  const ready = await d.prepare("SELECT COUNT(*) AS c FROM posts WHERE status = 'ready'").get() as { c: number };
+  const failed = await d.prepare("SELECT COUNT(*) AS c FROM posts WHERE status = 'failed'").get() as { c: number };
 
-  const recentRuns = d
+  const recentRuns = await d
     .prepare(
       `SELECT r.*, f.name AS feed_name
        FROM runs r JOIN feeds f ON f.id = r.feed_id
@@ -24,9 +24,9 @@ export default async function AdminDashboard() {
     )
     .all() as unknown as (RunRow & { feed_name: string })[];
 
-  const settings = getSettings();
-  const errorCount = (d.prepare("SELECT COUNT(*) AS c FROM error_events").get() as { c: number }).c;
-  const recentErrors = d
+  const settings = await getSettings();
+  const errorCount = (await d.prepare("SELECT COUNT(*) AS c FROM error_events").get() as { c: number }).c;
+  const recentErrors = await d
     .prepare("SELECT id, created_at, message, path FROM error_events ORDER BY id DESC LIMIT 5")
     .all() as unknown as { id: number; created_at: number; message: string; path: string | null }[];
 

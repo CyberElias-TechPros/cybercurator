@@ -26,7 +26,7 @@ export async function uploadMedia(
   mime: string,
   key: string
 ): Promise<StoredMedia> {
-  const s = getSettings();
+  const s = await getSettings();
   if (s.mediaStorage === "r2") {
     try {
       const result = await r2Put(bytes, mime, key);

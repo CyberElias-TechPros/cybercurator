@@ -15,8 +15,8 @@ const SITE_DESCRIPTION =
  */
 export async function GET(req: Request) {
   const base = new URL(req.url).origin;
-  const d = db();
-  const posts = d
+  const d = await db();
+  const posts = await d
     .prepare(
       `SELECT published_slug, title, excerpt_text, category, published_at
        FROM posts

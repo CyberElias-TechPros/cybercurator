@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
 // alias for older clients.
 export async function POST(req: Request) {
   if (!isAuthed(req)) return err(401, "Not authenticated");
-  db().exec(`DELETE FROM settings`);
+  await (await db()).exec(`DELETE FROM settings`);
   await syncDb();
-  return NextResponse.json({ settings: getSettings() });
+  return NextResponse.json({ settings: await getSettings() });
 }

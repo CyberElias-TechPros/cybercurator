@@ -8,9 +8,9 @@ export const dynamic = "force-dynamic";
 
 // GET /api/feeds  (public: minimal listing for the blog UI)
 export async function GET(req: Request) {
-  const d = db();
+  const d = await db();
   const authed = isAuthed(req);
-  const rows = d
+  const rows = await d
     .prepare(
       authed
         ? "SELECT * FROM feeds ORDER BY created_at DESC"
@@ -61,11 +61,11 @@ export async function POST(req: Request) {
   const pp = PROVIDERS.includes(preferredProvider as never) ? preferredProvider : null;
 
   try {
-    const d = db();
+    const d = await db();
     // created_at is NOT NULL with no default — omitting it made every
     // feed creation fail with a 500 on a fresh install. Read the inserted
     // row back with .get(): .run() discards RETURNING rows.
-    const r = d
+    const r = await d
       .prepare(
         `INSERT INTO feeds (name, url, category, interval_minutes, max_items, preferred_provider, created_at)
          VALUES (?, ?, ?, ?, ?, ?, ?)

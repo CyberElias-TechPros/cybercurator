@@ -25,7 +25,7 @@ export default async function AdminPosts({
   const sp = await searchParams;
   const feedId = sp.feedId;
   const status = sp.status;
-  const d = db();
+  const d = await db();
 
   const where: string[] = [];
   const params: (string | number)[] = [];
@@ -38,7 +38,7 @@ export default async function AdminPosts({
     params.push(status);
   }
 
-  const posts = d
+  const posts = await d
     .prepare(
       `SELECT p.*, f.name AS feed_name
        FROM posts p LEFT JOIN feeds f ON f.id = p.feed_id

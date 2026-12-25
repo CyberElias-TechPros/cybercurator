@@ -38,8 +38,8 @@ export async function POST(
   const vid = parseInt(vidStr, 10);
   if (!appId || !vid) return err(400, "Bad app/version id");
 
-  const d = db();
-  const ver = d
+  const d = await db();
+  const ver = await d
     .prepare(
       `SELECT v.*, a.package_name FROM app_versions v
        JOIN apps a ON a.id = v.app_id
@@ -105,11 +105,11 @@ export async function POST(
     if (size > MAX_BINARY_BYTES)
       return err(413, `Binary too large (${size} bytes, max ${MAX_BINARY_BYTES})`);
 
-    d.prepare(
+    await d.prepare(
       "UPDATE app_versions SET storage_key = ?, file_name = ?, size_bytes = ?, updated_at = ? WHERE id = ?"
     ).run(storageKey, fileName, size, now(), vid);
     await syncDb();
-    const row = d
+    const row = await d
       .prepare("SELECT * FROM app_versions WHERE id = ?")
       .get(vid) as Record<string, unknown>;
     return NextResponse.json(row);

@@ -41,7 +41,7 @@ export default async function AppsIndexPage({
 }) {
   const { q } = await searchParams;
   const query = q?.trim() ?? "";
-  const d = db();
+  const d = await db();
 
   const where: string[] = [];
   const params: (string | number)[] = [];
@@ -52,7 +52,7 @@ export default async function AppsIndexPage({
   }
   const whereSql = where.length ? `WHERE ${where.join(" AND ")}` : "";
 
-  const rows = d
+  const rows = await d
     .prepare(
       `SELECT a.id AS app_id, a.package_name, a.title, a.developer, a.category, a.summary,
               v.id AS vid, v.version_name, v.version_code, v.size_bytes, v.storage_key, v.file_name

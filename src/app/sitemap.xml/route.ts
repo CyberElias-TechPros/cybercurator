@@ -5,8 +5,8 @@ export const dynamic = "force-dynamic";
 export async function GET(req: Request) {
   const configured = (process.env.SITE_URL ?? process.env.NEXT_PUBLIC_SITE_URL)?.trim();
   const base = configured ? configured.replace(/\/$/, "") : new URL(req.url).origin;
-  const d = db();
-  const rows = d
+  const d = await db();
+  const rows = await d
     .prepare(
       `SELECT published_slug, updated_at FROM posts
        WHERE status = 'published' AND published_slug IS NOT NULL
@@ -23,7 +23,7 @@ export async function GET(req: Request) {
     )
     .join("\n");
 
-  const appRows = d
+  const appRows = await d
     .prepare(
       `SELECT a.package_name, MAX(v.updated_at) AS lastmod
        FROM apps a JOIN app_versions v ON v.app_id = a.id

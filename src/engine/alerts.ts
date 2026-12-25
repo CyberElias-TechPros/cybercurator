@@ -20,7 +20,7 @@ export interface AlertContext {
 }
 
 export async function sendAlert(ctx: AlertContext): Promise<void> {
-  const s = getSettings();
+  const s = await getSettings();
   const message = formatMessage(ctx);
   const jobs: Promise<void>[] = [];
 

@@ -6,8 +6,8 @@ export const dynamic = "force-dynamic";
 
 export default async function AdminFeeds() {
   await requireAdmin();
-  const d = db();
-  const rows = d.prepare("SELECT * FROM feeds ORDER BY created_at DESC").all() as unknown as FeedRow[];
+  const d = await db();
+  const rows = await d.prepare("SELECT * FROM feeds ORDER BY created_at DESC").all() as unknown as FeedRow[];
   const feeds = rows.map((f) => ({
     id: f.id,
     name: f.name,

@@ -25,14 +25,14 @@ export async function register() {
  * server components and server actions. Events land in `error_events`
  * and surface at /admin/errors. The hook must never throw.
  */
-export const onRequestError: Instrumentation.onRequestError = (error, request, context) => {
+export const onRequestError: Instrumentation.onRequestError = async (error, request, context) => {
   try {
     const message = error instanceof Error ? error.message : String(error);
-    const d = db();
-    d.prepare("INSERT INTO error_events (created_at, message, path, route) VALUES (?, ?, ?, ?)")
+    const d = await db();
+    await d.prepare("INSERT INTO error_events (created_at, message, path, route) VALUES (?, ?, ?, ?)")
       .run(Date.now(), message.slice(0, 500), request.path.slice(0, 300), context.routePath.slice(0, 300));
     // Retention: keep only the newest 500 events.
-    d.prepare("DELETE FROM error_events WHERE id NOT IN (SELECT id FROM error_events ORDER BY id DESC LIMIT 500)").run();
+    await d.prepare("DELETE FROM error_events WHERE id NOT IN (SELECT id FROM error_events ORDER BY id DESC LIMIT 500)").run();
   } catch {
     // Swallow: error reporting must never mask the original failure.
   }

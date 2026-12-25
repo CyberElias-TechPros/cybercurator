@@ -15,9 +15,9 @@ interface ErrorRow {
 
 export default async function AdminErrorsPage() {
   await requireAdmin();
-  const d = db();
-  const total = (d.prepare("SELECT COUNT(*) AS c FROM error_events").get() as { c: number }).c;
-  const rows = d
+  const d = await db();
+  const total = (await d.prepare("SELECT COUNT(*) AS c FROM error_events").get() as { c: number }).c;
+  const rows = await d
     .prepare(
       "SELECT id, created_at, message, path, route FROM error_events ORDER BY id DESC LIMIT 50"
     )

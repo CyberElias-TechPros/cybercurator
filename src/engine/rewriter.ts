@@ -352,7 +352,7 @@ export async function rewrite(
   sourceUrl: string | null,
   opts: RewriteOpts = {}
 ): Promise<RewriteResult> {
-  const s = getSettings();
+  const s = await getSettings();
   const system = systemPrompt(s.rewriteStyle);
   const user = userPrompt(title, contentHtml, sourceUrl);
 
@@ -371,7 +371,7 @@ export async function rewrite(
   const cKey = cacheKey(title, contentHtml, s.rewriteStyle);
   const cached = CACHE.get(cKey);
   if (cached) {
-    recordProviderStat(cached.provider, cached.model, "ok");
+    await recordProviderStat(cached.provider, cached.model, "ok");
     return { title: cached.title, contentHtml: cached.html, provider: cached.provider + " (cached)", model: cached.model, spun: true };
   }
 
@@ -453,7 +453,7 @@ export async function rewrite(
         p === "custom" && customHit ? customHit.model : modelName[p] ?? p;
       const statProvider =
         p === "custom" && customHit ? `custom:${customHit.slug}` : p;
-      recordProviderStat(statProvider, model, "ok", Date.now() - providerStartedAt);
+      await recordProviderStat(statProvider, model, "ok", Date.now() - providerStartedAt);
       const result: RewriteResult = {
         title: out.title || title,
         contentHtml: sanitizeHtml(out.html),
@@ -473,7 +473,7 @@ export async function rewrite(
       const errMsg = (e as Error).message.slice(0, 120);
       attempts.push(`${p}: ${errMsg}`);
       console.warn(`[rewrite] ${p} failed → ${attempts[attempts.length - 1]}`);
-      recordProviderStat(p, null, "error", Date.now() - providerStartedAt, errMsg);
+      await recordProviderStat(p, null, "error", Date.now() - providerStartedAt, errMsg);
       breakerFail(p);
       continue;
     }

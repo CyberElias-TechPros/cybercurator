@@ -15,10 +15,10 @@ export function slugify(input: string, max = 80): string {
   return s.slice(0, max) || "post";
 }
 
-export function uniqueSlug(base: string, exists: (slug: string) => boolean): string {
+export async function uniqueSlug(base: string, exists: (slug: string) => Promise<boolean>): Promise<string> {
   let slug = base;
   let i = 2;
-  while (exists(slug)) {
+  while (await exists(slug)) {
     slug = `${base}-${i++}`;
   }
   return slug;
