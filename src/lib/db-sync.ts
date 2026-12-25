@@ -224,8 +224,21 @@ async function publishOnce(): Promise<boolean> {
     // permanently poisoned the instance: every later publish kept
     // failing the guard and its writes (settings saves included) were
     // silently lost when the instance recycled.
-    const remote = await fetchSnapshotMeta().catch(() => null);
-    if (remote && knownRemoteSha && remote.sha256 !== knownRemoteSha) {
+    // Distinguish "no snapshot exists" (404 -> null) from "meta fetch
+    // failed" (transient R2 error). Conflating the two would let a publish
+    // during a transient outage blind-overwrite the good snapshot.
+    let remote: { sha256: string; bytes: number; at: number } | null = null;
+    let remoteUnknown = false;
+    try {
+      remote = await fetchSnapshotMeta();
+    } catch {
+      remoteUnknown = true;
+    }
+    // Heal whenever the remote is not the snapshot we last synced —
+    // including knownRemoteSha === null (this instance never restored,
+    // e.g. its boot restore failed): publishing in that state would
+    // blind-overwrite the remote with a fresh/partial local DB.
+    if (remoteUnknown || (remote && remote.sha256 !== knownRemoteSha)) {
       console.warn("[db-sync] remote snapshot changed externally — merging and retrying publish");
       if (await mergeRemoteIntoLocal()) {
         bytes = makeSnapshot();
