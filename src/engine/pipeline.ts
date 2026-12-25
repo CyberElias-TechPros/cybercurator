@@ -1,6 +1,8 @@
 import { db, instanceId, now, purgeRetentionData, type FeedRow, type PostRow } from "@/lib/db";
 import { getSettings, type Provider } from "@/lib/settings";
-import { escapeHtml, sanitizeHtml, wordCount, readingTime, slugify, uniqueSlug, honestUserAgent } from "@/lib/utils";
+import { escapeHtml, sanitizeHtml, wordCount, readingTime, slugify, uniqueSlug, BROWSER_USER_AGENT } from "@/lib/utils";
+import { buildFiguresHtml, embedFigures, extractImageRefs, filterUsableRefs, hasInlineImage, splitFigureTags, MAX_BODY_IMAGES } from "@/lib/article-media";
+import type { ExtractedArticle } from "./extractor";
 import { sha256 } from "@/lib/crypto";
 import { readResponseBufferCapped, safeFetch } from "@/lib/ssrf";
 import { detectNearDup } from "@/lib/dedupe-near";
@@ -83,9 +85,11 @@ async function localizeImages(
       // SSRF-guarded fetch: media URLs come from third-party content.
       const res = await safeFetch(abs, {
         signal: AbortSignal.timeout(30_000),
+        // Browser UA + source Referer: image CDNs/hosts routinely 403
+        // unknown bot agents on hotlink-protected media.
         headers: sourceUrl
-          ? { "User-Agent": honestUserAgent(), Referer: sourceUrl }
-          : { "User-Agent": honestUserAgent() },
+          ? { "User-Agent": BROWSER_USER_AGENT, Referer: sourceUrl }
+          : { "User-Agent": BROWSER_USER_AGENT },
         ssrf: {},
       });
       if (!res.ok) return null;
@@ -177,11 +181,14 @@ export async function processPost(postId: number): Promise<"ready" | "published"
     //    is thin, re-fetch the linked article and run Readability on it.
     let content = post.source_html ?? post.content_html ?? "";
     let ogImage = post.og_image;
+    let extracted: ExtractedArticle | null = null;
+    let extractionTried = false;
     const wordsInItem = wordCount(content);
     if (s.fullTextMinWords > 0 && wordsInItem < s.fullTextMinWords && post.source_url) {
       try {
         const extractFullText = await loadExtractFullText();
-        const extracted = await extractFullText(post.source_url);
+        extractionTried = true;
+        extracted = await extractFullText(post.source_url);
         if (extracted) {
           content = extracted.contentHtml || content;
           ogImage = ogImage ?? extracted.ogImage;
@@ -197,6 +204,29 @@ export async function processPost(postId: number): Promise<"ready" | "published"
     }
     if (!content || !content.trim()) throw new Error("No content after extraction");
 
+    // 1b. Media source: images must be harvested from SOURCE html — the spin
+    //     output is text-only. Feed content:encoded often carries no <img>
+    //     at all (screenshots live only on the article page), so when the
+    //     feed text yielded no images and no og image, consult the article
+    //     page (reusing the extraction above when it already ran).
+    let mediaHtml = content;
+    let imageRefs = filterUsableRefs(extractImageRefs(mediaHtml), post.source_url ?? null);
+    if (imageRefs.length === 0 && !ogImage && post.source_url) {
+      try {
+        if (!extracted && !extractionTried) {
+          const extractFullText = await loadExtractFullText();
+          extracted = await extractFullText(post.source_url);
+        }
+        if (extracted) {
+          ogImage = ogImage ?? extracted.ogImage;
+          if (extractImageRefs(extracted.contentHtml).length > 0) mediaHtml = extracted.contentHtml;
+        }
+      } catch {
+        // Media is an enhancement — never let it sink the post.
+      }
+      imageRefs = filterUsableRefs(extractImageRefs(mediaHtml), post.source_url ?? null);
+    }
+
     // 2. Rewrite / spin — honor this feed's preferred provider override so
     //    one feed can always spin locally while others use the keyless chain.
     const preferred = (feedRow?.preferred_provider as Provider | null | undefined) ?? null;
@@ -207,13 +237,20 @@ export async function processPost(postId: number): Promise<"ready" | "published"
 
     // 3. Localize media (R2 or local public/media); resolve relative img
     //    srcs against the article origin so they don't break on our domain.
+    //    The spin returns text-only HTML, so images are localized from the
+    //    SOURCE refs harvested above (featured = og image or first ref) and
+    //    embedded into the spun body. A failed localization keeps its remote
+    //    src and hotlinks instead of disappearing.
+    const featuredSrc = ogImage ?? imageRefs[0]?.src ?? null;
+    const bodyRefs = imageRefs.filter((r) => r.src !== featuredSrc).slice(0, MAX_BODY_IMAGES);
     const localized = await localizeImages(
-      spun.contentHtml,
-      ogImage,
+      buildFiguresHtml(bodyRefs),
+      featuredSrc,
       spun.title,
       feedName,
       post.source_url ?? null
     );
+    const bodyHtml = embedFigures(spun.contentHtml, splitFigureTags(localized.html));
     // CRITICAL: source_url is attacker-controlled (feed publisher). It must
     // be scheme-validated AND HTML-escaped before interpolation — previously
     // a URL like https://x.example/"><svg onload=...> broke out of the href
@@ -230,7 +267,7 @@ export async function processPost(postId: number): Promise<"ready" | "published"
           ? // Untrusted/malformed source URL: credit as inert escaped text, never as a link.
             sanitizeHtml(`<p class="source-credit">Source: ${escapeHtml(post.source_url.replace(/^https?:\/\//, ""))}</p>`)
           : "";
-    const fullBody = localized.html + sourceCredit;
+    const fullBody = bodyHtml + sourceCredit;
 
     let finalStatus: "ready" | "published" = "ready";
     if (s.autoPublish) {
@@ -282,6 +319,82 @@ export async function processPost(postId: number): Promise<"ready" | "published"
     d.prepare("UPDATE posts SET status = 'failed', error = ?, updated_at = ? WHERE id = ?").run((e as Error).message, now(), postId);
     throw e;
   }
+}
+
+/**
+ * Backfill media for an already-processed post (admin "Add media" action):
+ * harvest images from the stored source HTML (or the live article page when
+ * the feed carried none), localize them, and embed them into the existing
+ * body without re-spinning. Idempotent: a post that already has inline
+ * images and a featured image is left untouched.
+ */
+export async function refreshPostMedia(postId: number): Promise<{ changed: boolean; reason: string }> {
+  const d = db();
+  const post = d
+    .prepare("SELECT p.*, f.name AS feed_name FROM posts p JOIN feeds f ON f.id = p.feed_id WHERE p.id = ?")
+    .get(postId) as (PostRow & { feed_name: string }) | undefined;
+  if (!post) throw new Error("Post not found");
+  if (post.status === "processing") return { changed: false, reason: "Post is still processing" };
+  if (post.status === "discarded") return { changed: false, reason: "Post is discarded" };
+
+  const hasBody = hasInlineImage(post.content_html);
+  if (hasBody && post.og_image) return { changed: false, reason: "Post already has images" };
+
+  let mediaHtml = post.source_html ?? "";
+  let ogImage: string | null = post.og_image;
+  let refs = filterUsableRefs(extractImageRefs(mediaHtml), post.source_url ?? null);
+  if (refs.length === 0 && post.source_url) {
+    try {
+      const extractFullText = await loadExtractFullText();
+      const extracted = await extractFullText(post.source_url);
+      if (extracted) {
+        ogImage = ogImage ?? extracted.ogImage;
+        if (extractImageRefs(extracted.contentHtml).length > 0) mediaHtml = extracted.contentHtml;
+      }
+    } catch {
+      // Fall through to the no-media result below.
+    }
+    refs = filterUsableRefs(extractImageRefs(mediaHtml), post.source_url ?? null);
+  }
+
+  const featuredSrc = ogImage ?? refs[0]?.src ?? null;
+  const bodyRefs = refs.filter((r) => r.src !== featuredSrc).slice(0, MAX_BODY_IMAGES);
+  if (!featuredSrc && bodyRefs.length === 0) {
+    return { changed: false, reason: "No images found at the source" };
+  }
+
+  const localized = await localizeImages(
+    buildFiguresHtml(bodyRefs),
+    featuredSrc,
+    post.title,
+    post.feed_name ?? "Feed",
+    post.source_url ?? null
+  );
+  const figures = splitFigureTags(localized.html);
+  const newBody = hasBody ? (post.content_html ?? "") : embedFigures(post.content_html ?? "", figures);
+
+  d.prepare(
+    `UPDATE posts SET
+       content_html = ?, og_image = ?, og_image_640 = ?, og_image_1280 = ?, media_json = ?,
+       updated_at = ?
+     WHERE id = ?`
+  ).run(
+    newBody,
+    localized.ogImage,
+    localized.ogVariants.find((v) => v.w === 640)?.url ?? post.og_image_640 ?? null,
+    localized.ogVariants.find((v) => v.w === 1280)?.url ?? post.og_image_1280 ?? null,
+    JSON.stringify(localized.media),
+    now(),
+    postId
+  );
+  await publishDbSnapshot().catch(() => {});
+  return {
+    changed: true,
+    reason:
+      figures.length > 0
+        ? `${figures.length} image${figures.length === 1 ? "" : "s"} added`
+        : "Featured image set",
+  };
 }
 
 /** Run one feed through the whole curation pipeline. */

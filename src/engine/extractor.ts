@@ -1,7 +1,7 @@
 import { JSDOM } from "jsdom";
 import { Readability } from "@mozilla/readability";
 import { readResponseTextCapped, safeFetch } from "@/lib/ssrf";
-import { BROWSER_USER_AGENT, honestUserAgent } from "@/lib/utils";
+import { BROWSER_MOBILE_USER_AGENT, BROWSER_USER_AGENT, honestUserAgent } from "@/lib/utils";
 
 export interface ExtractedArticle {
   title: string | null;
@@ -27,7 +27,8 @@ export async function extractFullText(url: string, timeoutMs = 25_000): Promise<
   // on the first pass; the retry only ever fetches publicly reachable HTML —
   // paywalled/login/challenge pages still yield null and the caller falls
   // back to the feed excerpt with source credit.
-  for (const ua of [honestUserAgent(), BROWSER_USER_AGENT]) {
+  let fallback: ExtractedArticle | null = null;
+  for (const ua of [honestUserAgent(), BROWSER_USER_AGENT, BROWSER_MOBILE_USER_AGENT]) {
     try {
       const res = await safeFetch(url, {
         signal: AbortSignal.timeout(timeoutMs),
@@ -49,12 +50,18 @@ export async function extractFullText(url: string, timeoutMs = 25_000): Promise<
         if (!peek.includes("<html") && !peek.includes("<!doctype")) continue;
       }
       const parsed = parseArticle(html, url);
-      if (parsed) return parsed;
+      if (parsed) {
+        // Bot-wall/challenge pages can parse to short junk under the honest
+        // UA while the real article needs a browser UA — only accept a
+        // substantive extraction immediately; keep thin parses as fallback.
+        if (parsed.wordCount >= 40) return parsed;
+        fallback = fallback ?? parsed;
+      }
     } catch {
       continue;
     }
   }
-  return null;
+  return fallback;
 }
 
 export function parseArticle(html: string, pageUrl: string): ExtractedArticle | null {

@@ -1,13 +1,13 @@
 import { db, now } from "@/lib/db";
 import { isAuthed, err } from "@/lib/api-helpers";
 import { slugify, uniqueSlug } from "@/lib/utils";
-import { processPost } from "../../../../engine/pipeline";
+import { processPost, refreshPostMedia } from "../../../../engine/pipeline";
 import { sync as syncDb } from "@/lib/db-sync";
 import { NextResponse } from "next/server";
 
 export const dynamic = "force-dynamic";
 
-// PATCH /api/posts/[id]  { action: "publish" | "discard" | "retry" }
+// PATCH /api/posts/[id]  { action: "publish" | "discard" | "retry" | "refreshMedia" }
 export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }> }) {
   if (!isAuthed(req)) return err(401, "Not authenticated");
   const { id: idStr } = await ctx.params;
@@ -40,6 +40,14 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
         await syncDb();
         const updated = d.prepare("SELECT status, published_slug FROM posts WHERE id = ?").get(id) as { status: string; published_slug: string | null };
         return NextResponse.json({ ok: true, ...updated });
+      } catch (e) {
+        return err(500, (e as Error).message);
+      }
+    }
+    case "refreshMedia": {
+      try {
+        const r = await refreshPostMedia(id);
+        return NextResponse.json({ ok: true, ...r });
       } catch (e) {
         return err(500, (e as Error).message);
       }
