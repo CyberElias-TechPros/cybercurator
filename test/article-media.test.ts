@@ -6,6 +6,7 @@ import {
   extractImageRefs,
   filterUsableRefs,
   hasInlineImage,
+  salvageOgImage,
   splitFigureTags,
 } from "../src/lib/article-media.ts";
 
@@ -106,6 +107,40 @@ describe("embedFigures", () => {
 
   it("returns the body unchanged when there are no figures", () => {
     assert.equal(embedFigures(body, []), body);
+  });
+});
+
+describe("salvageOgImage", () => {
+  const page = "https://site.example/news/story";
+
+  it("reads og:image in either attribute order", () => {
+    assert.equal(
+      salvageOgImage('<meta property="og:image" content="https://cdn.example/hero.jpg">', page),
+      "https://cdn.example/hero.jpg"
+    );
+    assert.equal(
+      salvageOgImage('<meta content="https://cdn.example/hero2.jpg" property="og:image">', page),
+      "https://cdn.example/hero2.jpg"
+    );
+  });
+
+  it("falls back to twitter:image and decodes entities", () => {
+    assert.equal(
+      salvageOgImage('<meta name="twitter:image" content="https://cdn.example/t.jpg?a=1&amp;b=2">', page),
+      "https://cdn.example/t.jpg?a=1&b=2"
+    );
+  });
+
+  it("resolves relative URLs against the page URL", () => {
+    assert.equal(
+      salvageOgImage('<meta property="og:image" content="/img/hero.jpg">', page),
+      "https://site.example/img/hero.jpg"
+    );
+  });
+
+  it("returns null when no usable meta image exists", () => {
+    assert.equal(salvageOgImage("<html><head><title>x</title></head></html>", page), null);
+    assert.equal(salvageOgImage("", page), null);
   });
 });
 

@@ -107,6 +107,35 @@ export function splitFigureTags(html: string): string[] {
   return [...html.matchAll(/<figure\b[^>]*>[\s\S]*?<\/figure>/gi)].map((m) => m[0]);
 }
 
+/**
+ * Salvage a featured-image URL from raw article HTML meta tags
+ * (og:image, then twitter:image). Used when full-text extraction fails
+ * (bot-walled pages often still serve the meta tags in the initial HTML,
+ * or even a challenge page that carries them): the post keeps its feed
+ * text but still gets a hero image.
+ */
+export function salvageOgImage(html: string, pageUrl: string): string | null {
+  if (!html) return null;
+  const patterns = [
+    /<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["']/i,
+    /<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:image["']/i,
+    /<meta[^>]+name=["']twitter:image["'][^>]+content=["']([^"']+)["']/i,
+    /<meta[^>]+content=["']([^"']+)["'][^>]+name=["']twitter:image["']/i,
+  ];
+  for (const re of patterns) {
+    const raw = html.match(re)?.[1]?.trim();
+    if (!raw) continue;
+    const decoded = decodeEntities(raw);
+    try {
+      const abs = new URL(decoded, pageUrl).href;
+      if (/^https?:\/\//i.test(abs)) return abs;
+    } catch {
+      // try the next pattern / give up below
+    }
+  }
+  return null;
+}
+
 export function hasInlineImage(html: string | null | undefined): boolean {
   return !!html && /<img\b/i.test(html);
 }
