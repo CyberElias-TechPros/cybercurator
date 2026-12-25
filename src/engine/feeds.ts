@@ -1,6 +1,6 @@
 import RssParser from "rss-parser";
 import { readResponseTextCapped, safeFetch } from "@/lib/ssrf";
-import { BROWSER_USER_AGENT, findFeedLink, honestUserAgent, looksLikeHtml } from "@/lib/utils";
+import { BROWSER_MOBILE_USER_AGENT, BROWSER_USER_AGENT, findFeedLink, honestUserAgent, looksLikeHtml } from "@/lib/utils";
 
 export interface FeedItem {
   guid: string;
@@ -23,7 +23,7 @@ const parser = new RssParser({
   timeout: 30_000,
   maxRedirects: 5,
   requestOptions: {
-    headers: { "User-Agent": honestUserAgent() },
+    headers: { "User-Agent": BROWSER_USER_AGENT },
   },
 });
 
@@ -67,7 +67,7 @@ export async function fetchFeed(url: string, depth = 0): Promise<{ feed: RssFeed
   // one desktop-browser retry. The previous Googlebot-impersonation retry
   // was removed — deceptive, and useless against verifiers that check
   // reverse DNS/IP ranges.
-  const userAgents = [honestUserAgent(), BROWSER_USER_AGENT];
+  const userAgents = [honestUserAgent(), BROWSER_USER_AGENT, BROWSER_MOBILE_USER_AGENT];
 
   let lastError: unknown = null;
   for (const ua of userAgents) {

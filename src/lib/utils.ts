@@ -317,7 +317,12 @@ export function honestUserAgent(): string {
 }
 
 export const BROWSER_USER_AGENT =
-  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36";
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36";
+
+/** Latest-Chrome mobile UA — second browser retry for publishers that
+ *  serve stripped/legacy content to desktop agents (or vice versa). */
+export const BROWSER_MOBILE_USER_AGENT =
+  "Mozilla/5.0 (Linux; Android 16; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36";
 
 /** Build an <img> srcset from stored responsive variants (640w/1280w), if any. */
 export function imageSrcSet(
