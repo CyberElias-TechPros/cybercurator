@@ -1,4 +1,4 @@
-import { db } from "@/lib/db";
+import { db, dbBackendInfo } from "@/lib/db";
 import { getSettings, AUTO_CHAIN } from "@/lib/settings";
 import { ensureDbReady, getDbSyncStatus, getRemoteSnapshotMeta } from "@/lib/db-sync";
 import { NextResponse } from "next/server";
@@ -36,7 +36,15 @@ export async function GET() {
     const s = await getSettings();
     const chain = s.rewriteProvider === "auto" ? [...AUTO_CHAIN] : [s.rewriteProvider];
 
-    out.db = { reachable: true, active_feeds: feeds.c, published_posts: posts.c };
+    const backend = dbBackendInfo();
+    out.db = {
+      reachable: true,
+      backend: backend.backend,
+      d1_requested: backend.d1_requested,
+      d1_configured: backend.d1_configured,
+      active_feeds: feeds.c,
+      published_posts: posts.c,
+    };
     out.scheduling = {
       provider: s.rewriteProvider,
       chain,

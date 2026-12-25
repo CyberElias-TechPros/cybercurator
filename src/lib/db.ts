@@ -2,13 +2,14 @@ import path from "node:path";
 import fs from "node:fs";
 import os from "node:os";
 import { randomUUID } from "node:crypto";
+import { D1Db, d1ConfigFromEnv, isD1Backend, isD1Requested } from "./d1";
 
 // ─── Async DB abstraction ───────────────────────────────────────────────
 // One async interface (`db()`) over pluggable backends. The SQLite backend
 // below (node:sqlite file under DATA_DIR, durability on serverless via the
 // R2 snapshot sync in db-sync.ts) is the default; the interface is shaped so
-// a hosted-SQL backend (Cloudflare D1 over its REST API) can slot in behind
-// `DB_DRIVER=d1` without call sites changing again. All callers `await`:
+// a hosted-SQL backend (Cloudflare D1 over its REST API, see d1.ts) slots in
+// behind `DB_DRIVER=d1` + CF env vars without call sites changing again. All callers `await`:
 //   const d = await db();
 //   const rows = await d.prepare("...").all(...) as Row[];
 //   await d.prepare("...").run(...);
@@ -123,6 +124,18 @@ function openDriver(file: string): DbLike {
 let ready: Promise<Db> | null = null;
 
 async function initDb(): Promise<Db> {
+  if (isD1Backend()) {
+    const cfg = d1ConfigFromEnv();
+    if (cfg) {
+      const handle = new D1Db(cfg);
+      await migrate(handle);
+      console.log(`[db] backend: Cloudflare D1 (database ${cfg.databaseId.slice(0, 8)}…)`);
+      return handle;
+    }
+  }
+  if (isD1Requested()) {
+    console.warn("[db] DB_DRIVER=d1 but the D1 env vars are incomplete (need CF_ACCOUNT_ID, CF_API_TOKEN, D1_DATABASE_ID) — falling back to SQLite");
+  }
   const file = path.join(DATA_DIR, "cybercurator.db");
   const raw = openDriver(file);
   raw.exec("PRAGMA journal_mode = WAL;");
@@ -152,6 +165,27 @@ export function db(): Promise<Db> {
     });
   }
   return ready;
+}
+
+/**
+ * Run the schema migrations against any backend handle. Used by the
+ * copy-over migration endpoint, which targets a D1 database that is not
+ * (yet) the live backend.
+ */
+export async function ensureSchema(database: Db): Promise<void> {
+  await migrate(database);
+}
+
+/** Open an existing SQLite file behind the Db interface (migration source). */
+export function openSqliteDbAt(file: string): Db {
+  return new SqliteDb(openDriver(file));
+}
+
+/** Which backend db() serves from, plus D1 diagnostics for /api/health. */
+export function dbBackendInfo(): { backend: "d1" | "sqlite"; d1_requested: boolean; d1_configured: boolean } {
+  const configured = d1ConfigFromEnv() !== null;
+  const requested = isD1Requested();
+  return { backend: requested && configured ? "d1" : "sqlite", d1_requested: requested, d1_configured: configured };
 }
 
 // ─── Schema ────────────────────────────────────────────────────────────────
@@ -288,7 +322,7 @@ async function migrate(database: Db) {
     ((await database.prepare("SELECT id FROM schema_migrations").all()) as { id: string }[]).map((r) => r.id)
   );
   const feedColumns = new Set(
-    ((await database.prepare("PRAGMA table_info(feeds)").all()) as { name: string }[]).map((r) => r.name)
+    ((await database.prepare("SELECT name FROM pragma_table_info('feeds')").all()) as { name: string }[]).map((r) => r.name)
   );
   const addFeedColumn = async (id: string, column: string, sql: string) => {
     if (applied.has(id) || feedColumns.has(column)) return;
@@ -307,7 +341,7 @@ async function migrate(database: Db) {
   await addFeedColumn("v3_feed_lock_by", "locked_by", "ALTER TABLE feeds ADD COLUMN locked_by TEXT;");
 
   const postColumns = new Set(
-    ((await database.prepare("PRAGMA table_info(posts)").all()) as { name: string }[]).map((r) => r.name)
+    ((await database.prepare("SELECT name FROM pragma_table_info('posts')").all()) as { name: string }[]).map((r) => r.name)
   );
   const addPostColumn = async (id: string, column: string, sql: string) => {
     if (applied.has(id) || postColumns.has(column)) return;
@@ -325,7 +359,7 @@ async function migrate(database: Db) {
   await database.exec(`CREATE INDEX IF NOT EXISTS idx_posts_views ON posts(status, view_count DESC);`);
 
   const appVersionColumns = new Set(
-    ((await database.prepare("PRAGMA table_info(app_versions)").all()) as { name: string }[]).map((r) => r.name)
+    ((await database.prepare("SELECT name FROM pragma_table_info('app_versions')").all()) as { name: string }[]).map((r) => r.name)
   );
   const addAppVersionColumn = async (id: string, column: string, sql: string) => {
     if (applied.has(id) || appVersionColumns.has(column)) return;
