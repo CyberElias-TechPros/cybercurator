@@ -33,15 +33,36 @@ function safeHttpUrl(raw: string | null | undefined): string | undefined {
  * posts are original rewrites published under our own domain), Open Graph tags, and
  * Twitter cards. This is what search engines + social previewers read.
  */
-export async function generateMetadata({ params }: { params: Promise<Params> }): Promise<Metadata> {
-  const { slug } = await params;
+/**
+ * Published-post lookup by slug, with numeric-id fallback (the homepage
+ * featured card links `/post/${published_slug ?? id}`). Published-only:
+ * unpublished content is never exposed by slug or id.
+ */
+/** Canonical public path for a post — slug when present, numeric id otherwise. */
+function postPath(post: PostRow): string {
+  return `/post/${post.published_slug ?? post.id}`;
+}
+
+function findPublishedPost(slug: string): PostRow | undefined {
   const d = db();
-  const post = d
+  const bySlug = d
     .prepare("SELECT * FROM posts WHERE status = 'published' AND published_slug = ?")
     .get(slug) as unknown as PostRow | undefined;
+  if (bySlug) return bySlug;
+  if (/^\d+$/.test(slug)) {
+    return d
+      .prepare("SELECT * FROM posts WHERE status = 'published' AND id = ?")
+      .get(parseInt(slug, 10)) as unknown as PostRow | undefined;
+  }
+  return undefined;
+}
+
+export async function generateMetadata({ params }: { params: Promise<Params> }): Promise<Metadata> {
+  const { slug } = await params;
+  const post = findPublishedPost(slug);
   if (!post) return {};
 
-  const postUrl = absFor(`/post/${post.published_slug}`);
+  const postUrl = absFor(postPath(post));
   const ogImage = post.og_image ? (post.og_image.startsWith("http") ? post.og_image : absFor(post.og_image)) : undefined;
   const ogDesc = post.excerpt_text?.slice(0, 200) ?? "An APK Vault story — published daily with full source credit.";
 
@@ -82,7 +103,7 @@ export async function generateMetadata({ params }: { params: Promise<Params> }):
  * context including a plain-text answer (articleBody) and FAQ snippets.
  */
 function postJsonLd(post: PostRow): object {
-  const postUrl = absFor(`/post/${post.published_slug}`);
+  const postUrl = absFor(postPath(post));
   const ogImage = post.og_image ? (post.og_image.startsWith("http") ? post.og_image : absFor(post.og_image)) : undefined;
   const sourceUrl = safeHttpUrl(post.source_url);
 
@@ -148,10 +169,7 @@ function postJsonLd(post: PostRow): object {
 export default async function PostPage({ params }: { params: Promise<Params> }) {
   const { slug } = await params;
   const d = db();
-
-  const post = d
-    .prepare("SELECT * FROM posts WHERE status = 'published' AND published_slug = ?")
-    .get(slug) as unknown as PostRow | undefined;
+  const post = findPublishedPost(slug);
   if (!post) notFound();
 
   // View counter (drives "Most read" + sort=popular). UA sniff only — no
