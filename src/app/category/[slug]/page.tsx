@@ -55,9 +55,9 @@ export default async function CategoryPage({
   const { slug } = await params;
   const { sort, provider } = await searchParams;
   const sortAsc = sort === "oldest";
-  const d = db();
+  const d = await db();
 
-  const allCategories = d
+  const allCategories = await d
     .prepare(
       `SELECT category, COUNT(*) AS c FROM posts
        WHERE status = 'published' AND category IS NOT NULL AND category != ''
@@ -75,7 +75,7 @@ export default async function CategoryPage({
   // empty state. Only slugs matching no vertical and no stored category
   // (in any status) are genuine 404s.
   if (!def) {
-    const known = d
+    const known = await d
       .prepare(
         `SELECT 1 AS one FROM posts
          WHERE category IS NOT NULL AND category != ''
@@ -104,7 +104,7 @@ export default async function CategoryPage({
   const matches =
     vNames && vNames.length === 0
       ? ([] as PostRow[])
-      : (d
+      : (await d
           .prepare(
             `SELECT * FROM posts WHERE ${where.join(" AND ")}
              ORDER BY published_at ${sortAsc ? "ASC" : "DESC"} LIMIT 60`

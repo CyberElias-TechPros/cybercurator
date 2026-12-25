@@ -39,7 +39,7 @@ export default async function Home({
   const sortAsc = sort === "oldest";
   const sortPopular = sort === "popular";
 
-  const d = db();
+  const d = await db();
 
   const where: string[] = ["status = 'published'"];
   const params: (string | number)[] = [];
@@ -53,13 +53,13 @@ export default async function Home({
   const whereSql = where.join(" AND ");
 
   const total = (
-    d.prepare(`SELECT COUNT(*) AS c FROM posts WHERE ${whereSql}`).get(...params) as { c: number }
+    await d.prepare(`SELECT COUNT(*) AS c FROM posts WHERE ${whereSql}`).get(...params) as { c: number }
   ).c;
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const safePage = Math.min(page, totalPages);
   const offset = (safePage - 1) * PAGE_SIZE;
 
-  const published = d
+  const published = await d
     .prepare(
       `SELECT * FROM posts WHERE ${whereSql}
        ORDER BY ${sortPopular ? "view_count DESC, published_at DESC" : `published_at ${sortAsc ? "ASC" : "DESC"}` }
@@ -67,7 +67,7 @@ export default async function Home({
     )
     .all(...params, PAGE_SIZE, offset) as unknown as PostRow[];
 
-  const categoryRows = d
+  const categoryRows = await d
     .prepare(
       `SELECT category, COUNT(*) AS c FROM posts
        WHERE status = 'published' AND category IS NOT NULL AND category != ''
@@ -75,13 +75,13 @@ export default async function Home({
     )
     .all() as unknown as { category: string; c: number }[];
   const grandTotal = (
-    d.prepare("SELECT COUNT(*) AS c FROM posts WHERE status = 'published'").get() as { c: number }
+    await d.prepare("SELECT COUNT(*) AS c FROM posts WHERE status = 'published'").get() as { c: number }
   ).c;
   const feedsTracked = (
-    d.prepare("SELECT COUNT(*) AS c FROM feeds WHERE active = 1").get() as { c: number }
+    await d.prepare("SELECT COUNT(*) AS c FROM feeds WHERE active = 1").get() as { c: number }
   ).c;
 
-  const mostRead = d
+  const mostRead = await d
     .prepare(
       `SELECT published_slug, title, view_count FROM posts
        WHERE status = 'published' AND published_slug IS NOT NULL AND view_count > 0
@@ -91,7 +91,7 @@ export default async function Home({
 
   // Catalogue strip (store v2 phase 2): latest operator-approved apps
   // that carry a hosted binary, newest version uploads first.
-  const catalogueStrip = d
+  const catalogueStrip = await d
     .prepare(
       `SELECT a.id AS app_id, a.package_name, a.title, a.developer, a.category,
               v.id AS vid, v.version_name, v.version_code, v.size_bytes, v.storage_key
@@ -133,7 +133,7 @@ export default async function Home({
       const ph = names.map(() => "?").join(",");
       verticalPosts.set(
         v.id,
-        d
+        await d
           .prepare(
             `SELECT * FROM posts WHERE status = 'published' AND category IN (${ph})
              ORDER BY published_at DESC LIMIT 4`

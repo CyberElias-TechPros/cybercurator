@@ -162,18 +162,18 @@ async function localizeImages(
  * action can re-drive a failed post through the pipeline.
  */
 export async function processPost(postId: number): Promise<"ready" | "published" | "failed"> {
-  const d = db();
-  const s = getSettings();
-  const post = d
+  const d = await db();
+  const s = await getSettings();
+  const post = await d
     .prepare("SELECT p.*, f.name AS feed_name FROM posts p JOIN feeds f ON f.id = p.feed_id WHERE p.id = ?")
     .get(postId) as (PostRow & { feed_name: string }) | undefined;
   if (!post) throw new Error("Post not found");
   if (post.status === "published") return "published";
   // Mark in-flight so a crashed/duplicate invocation is visible in the UI
   // and a later automatic retry can find it (see reapStuckRuns).
-  d.prepare("UPDATE posts SET status = 'processing', updated_at = ? WHERE id = ?").run(now(), postId);
+  await d.prepare("UPDATE posts SET status = 'processing', updated_at = ? WHERE id = ?").run(now(), postId);
 
-  const feedRow = d.prepare("SELECT * FROM feeds WHERE id = ?").get(post.feed_id) as FeedRow | undefined;
+  const feedRow = await d.prepare("SELECT * FROM feeds WHERE id = ?").get(post.feed_id) as FeedRow | undefined;
   const feedName = post.feed_name ?? feedRow?.name ?? "Feed";
 
   try {
@@ -273,17 +273,17 @@ export async function processPost(postId: number): Promise<"ready" | "published"
     if (s.autoPublish) {
       // Near-duplicate gate: don't auto-publish what's effectively the same
       // story we already published in this category. Route it to review.
-      const nearDup = detectNearDup({ ...post, content_html: fullBody } as PostRow);
+      const nearDup = await detectNearDup({ ...post, content_html: fullBody } as PostRow);
       if (nearDup.isNearDup) {
         finalStatus = "ready"; // hold for a human instead of duplicating
         console.info(`[pipeline] post #${postId} near-dup of #${nearDup.against} (${Math.round(nearDup.similarity * 100)}%) → held for review`);
       } else {
         finalStatus = "published";
         const base = slugify(spun.title);
-        const exists = (sl: string) =>
-          !!d.prepare("SELECT 1 FROM posts WHERE published_slug = ? AND id != ?").get(sl, postId);
-        const slug = uniqueSlug(base, exists);
-        d.prepare(`UPDATE posts SET published_slug = ?, published_at = ?, status = 'published', updated_at = ? WHERE id = ?`).run(
+        const exists = async (sl: string) =>
+          !!(await d.prepare("SELECT 1 FROM posts WHERE published_slug = ? AND id != ?").get(sl, postId));
+        const slug = await uniqueSlug(base, exists);
+        await d.prepare(`UPDATE posts SET published_slug = ?, published_at = ?, status = 'published', updated_at = ? WHERE id = ?`).run(
           slug,
           now(),
           now(),
@@ -292,7 +292,7 @@ export async function processPost(postId: number): Promise<"ready" | "published"
       }
     }
 
-    d.prepare(
+    await d.prepare(
       `UPDATE posts SET
          title = ?, content_html = ?, og_image = ?, og_image_640 = ?, og_image_1280 = ?, media_json = ?,
          excerpt_text = ?, word_count = ?, read_minutes = ?,
@@ -316,7 +316,7 @@ export async function processPost(postId: number): Promise<"ready" | "published"
 
     return finalStatus;
   } catch (e) {
-    d.prepare("UPDATE posts SET status = 'failed', error = ?, updated_at = ? WHERE id = ?").run((e as Error).message, now(), postId);
+    await d.prepare("UPDATE posts SET status = 'failed', error = ?, updated_at = ? WHERE id = ?").run((e as Error).message, now(), postId);
     throw e;
   }
 }
@@ -329,8 +329,8 @@ export async function processPost(postId: number): Promise<"ready" | "published"
  * images and a featured image is left untouched.
  */
 export async function refreshPostMedia(postId: number): Promise<{ changed: boolean; reason: string }> {
-  const d = db();
-  const post = d
+  const d = await db();
+  const post = await d
     .prepare("SELECT p.*, f.name AS feed_name FROM posts p JOIN feeds f ON f.id = p.feed_id WHERE p.id = ?")
     .get(postId) as (PostRow & { feed_name: string }) | undefined;
   if (!post) throw new Error("Post not found");
@@ -373,7 +373,7 @@ export async function refreshPostMedia(postId: number): Promise<{ changed: boole
   const figures = splitFigureTags(localized.html);
   const newBody = hasBody ? (post.content_html ?? "") : embedFigures(post.content_html ?? "", figures);
 
-  d.prepare(
+  await d.prepare(
     `UPDATE posts SET
        content_html = ?, og_image = ?, og_image_640 = ?, og_image_1280 = ?, media_json = ?,
        updated_at = ?
@@ -400,11 +400,11 @@ export async function refreshPostMedia(postId: number): Promise<{ changed: boole
 /** Run one feed through the whole curation pipeline. */
 export async function runFeed(feedId: number): Promise<RunSummary | null> {
   await ensureDbReady(); // serverless: restore the R2 snapshot before first SQLite open
-  const d = db();
-  const feed = d.prepare("SELECT * FROM feeds WHERE id = ?").get(feedId) as FeedRow | undefined;
+  const d = await db();
+  const feed = await d.prepare("SELECT * FROM feeds WHERE id = ?").get(feedId) as FeedRow | undefined;
   if (!feed || !feed.active) return null;
 
-  reapStuckRuns();
+  await reapStuckRuns();
 
   // Per-feed lock (DB-backed, so it works across serverless instances):
   // two overlapping invocations (cron + manual click) must not process the
@@ -412,7 +412,7 @@ export async function runFeed(feedId: number): Promise<RunSummary | null> {
   // considered abandoned and may be stolen.
   const LOCK_STALE_MS = 20 * 60 * 1000;
   const lockToken = instanceId();
-  const lockRow = d
+  const lockRow = await d
     .prepare(
       `UPDATE feeds SET locked_at = ?, locked_by = ?
        WHERE id = ? AND active = 1 AND (locked_at IS NULL OR locked_at < ?)
@@ -423,13 +423,13 @@ export async function runFeed(feedId: number): Promise<RunSummary | null> {
     console.info(`[pipeline] feed ${feedId} is locked by another run — skipping`);
     return null;
   }
-  const releaseLock = () => {
+  const releaseLock = async (): Promise<void> => {
     try {
-      d.prepare("UPDATE feeds SET locked_at = NULL, locked_by = NULL WHERE id = ? AND locked_by = ?").run(feedId, lockToken);
+      await d.prepare("UPDATE feeds SET locked_at = NULL, locked_by = NULL WHERE id = ? AND locked_by = ?").run(feedId, lockToken);
     } catch {}
   };
 
-  const run = d
+  const run = await d
     .prepare(`INSERT INTO runs (feed_id, status, started_at) VALUES (?, 'running', ?) RETURNING id`)
     .get(feedId, now()) as { id: number };
 
@@ -453,14 +453,14 @@ export async function runFeed(feedId: number): Promise<RunSummary | null> {
           : sha256(`${item.guid}|${item.link ?? ""}|${item.title}`).slice(0, 40);
       // Primary dedupe: same GUID within the feed (stable across runs).
       // Stored guids are `h:<contentHash>:<rawGuid>`, so match on the raw GUID suffix too.
-      const dup = d
+      const dup = await d
         .prepare("SELECT 1 AS x FROM posts WHERE feed_id = ? AND (guid = ? OR guid LIKE ?)")
         .get(feedId, rawGuid, `%:${rawGuid}`);
       if (dup) continue;
 
       // Secondary dedupe: same content hash (story republished under a new GUID)
       const hash = sha256(item.contentHash).slice(0, 40);
-      const dupContent = d
+      const dupContent = await d
         .prepare("SELECT 1 AS x FROM posts WHERE feed_id = ? AND guid LIKE ?")
         .get(feedId, `h:${hash}:%`);
       if (dupContent) continue;
@@ -468,7 +468,7 @@ export async function runFeed(feedId: number): Promise<RunSummary | null> {
       const postGuid = `h:${hash}:${rawGuid}`;
       const baseTitle = item.title || "Untitled";
       const cat = item.categories[0] ?? feed.category;
-      const r = d
+      const r = await d
         .prepare(
           `INSERT INTO posts (
              feed_id, guid, source_url, source_title, source_html, title, excerpt_text,
@@ -493,7 +493,7 @@ export async function runFeed(feedId: number): Promise<RunSummary | null> {
       log.push(`+ #${postId} "${baseTitle}"`);
 
       try {
-        log.push(`  · processing via pipeline (${getSettings().rewriteProvider})`);
+        log.push(`  · processing via pipeline (${(await getSettings()).rewriteProvider})`);
         const status = await processPost(postId);
         if (status === "published") published++;
         processed++;
@@ -504,19 +504,19 @@ export async function runFeed(feedId: number): Promise<RunSummary | null> {
       }
     }
 
-    d.prepare("UPDATE feeds SET last_run_at = ?, last_error = NULL WHERE id = ?").run(now(), feedId);
-    d.prepare("UPDATE runs SET status = 'done', fetched = ?, published = ?, failed = ?, finished_at = ?, log = ? WHERE id = ?")
+    await d.prepare("UPDATE feeds SET last_run_at = ?, last_error = NULL WHERE id = ?").run(now(), feedId);
+    await d.prepare("UPDATE runs SET status = 'done', fetched = ?, published = ?, failed = ?, finished_at = ?, log = ? WHERE id = ?")
       .run(fetched, published, failed, now(), JSON.stringify(log), run.id);
-    releaseLock();
-    purgeRetentionData();
+    await releaseLock();
+    await purgeRetentionData();
     await publishDbSnapshot().catch(() => {}); // serverless persistence (no-op on local FS)
     return { runId: Number(run.id), feedId, fetched, published, failed, processed, log };
   } catch (e) {
     const msg = (e as Error).message;
-    d.prepare("UPDATE feeds SET last_run_at = ?, last_error = ? WHERE id = ?").run(now(), msg, feedId);
-    d.prepare("UPDATE runs SET status = 'failed', finished_at = ?, log = ? WHERE id = ?")
+    await d.prepare("UPDATE feeds SET last_run_at = ?, last_error = ? WHERE id = ?").run(now(), msg, feedId);
+    await d.prepare("UPDATE runs SET status = 'failed', finished_at = ?, log = ? WHERE id = ?")
       .run(now(), JSON.stringify([...log, `✗ ${msg}`]), run.id);
-    releaseLock();
+    await releaseLock();
     await publishDbSnapshot().catch(() => {}); // persist last_run_at so the next cron tick is due
     // Alert on run failure (best-effort, never blocks the pipeline).
     await sendAlert({
@@ -536,12 +536,12 @@ export async function runFeed(feedId: number): Promise<RunSummary | null> {
  * Without this, a single timeout left a feed's run row (and lock) stuck
  * forever and the auto chain could never make progress again.
  */
-export function reapStuckRuns(): number {
-  const d = db();
+export async function reapStuckRuns(): Promise<number> {
+  const d = await db();
   const cutoff = now() - 20 * 60 * 1000;
   let reaped = 0;
   try {
-    const stale = d
+    const stale = await d
       .prepare("SELECT id, log FROM runs WHERE status = 'running' AND started_at < ?")
       .all(cutoff) as { id: number; log: string | null }[];
     for (const r of stale) {
@@ -551,10 +551,10 @@ export function reapStuckRuns(): number {
         if (Array.isArray(parsed)) logArr = parsed.map(String);
       } catch {}
       logArr.push("✗ reaped: run abandoned (stuck >20m — likely a platform timeout)");
-      d.prepare("UPDATE runs SET status = 'failed', finished_at = ?, log = ? WHERE id = ?").run(now(), JSON.stringify(logArr), r.id);
+      await d.prepare("UPDATE runs SET status = 'failed', finished_at = ?, log = ? WHERE id = ?").run(now(), JSON.stringify(logArr), r.id);
       reaped++;
     }
-    d.prepare("UPDATE feeds SET locked_at = NULL, locked_by = NULL WHERE locked_at IS NOT NULL AND locked_at < ?").run(cutoff);
+    await d.prepare("UPDATE feeds SET locked_at = NULL, locked_by = NULL WHERE locked_at IS NOT NULL AND locked_at < ?").run(cutoff);
     if (reaped > 0) console.warn(`[pipeline] reaped ${reaped} stuck run(s)`);
   } catch {}
   return reaped;
@@ -563,9 +563,9 @@ export function reapStuckRuns(): number {
 /** All due feeds right now; called by the scheduler and cron routes. */
 export async function runDueFeeds(): Promise<RunSummary[]> {
   await ensureDbReady();
-  reapStuckRuns();
-  const d = db();
-  const due = d
+  await reapStuckRuns();
+  const d = await db();
+  const due = await d
     .prepare(
       `SELECT * FROM feeds
        WHERE active = 1 AND interval_minutes > 0
@@ -588,14 +588,14 @@ export async function runDueFeeds(): Promise<RunSummary[]> {
  */
 export async function ingestOneOff(sourceUrl: string, category = "Manual"): Promise<PostRow> {
   await ensureDbReady();
-  const d = db();
+  const d = await db();
 
   // Ensure a virtual "Manual" feed exists to own one-off posts.
-  let manualFeed = d
+  let manualFeed = await d
     .prepare("SELECT id FROM feeds WHERE name = ? AND url = ?")
     .get("Manual (one-off)", "manual://one-off") as { id: number } | undefined;
   if (!manualFeed) {
-    const r = d
+    const r = await d
       .prepare("INSERT INTO feeds (name, url, category, interval_minutes, active, created_at) VALUES ('Manual (one-off)', 'manual://one-off', 'Manual', 0, 0, ?) RETURNING id")
       .get(now()) as { id: number };
     manualFeed = { id: Number(r.id) };
@@ -603,15 +603,15 @@ export async function ingestOneOff(sourceUrl: string, category = "Manual"): Prom
   const feedId = manualFeed.id;
 
   const guid = `url:${sha256(sourceUrl).slice(0, 32)}`;
-  const dup = d.prepare("SELECT id FROM posts WHERE feed_id = ? AND guid = ?").get(feedId, guid) as { id: number } | undefined;
+  const dup = await d.prepare("SELECT id FROM posts WHERE feed_id = ? AND guid = ?").get(feedId, guid) as { id: number } | undefined;
   if (dup) {
     // Already ingested — refresh it through the pipeline if not yet published.
-    const existing = d.prepare("SELECT * FROM posts WHERE id = ?").get(dup.id) as unknown as PostRow;
+    const existing = await d.prepare("SELECT * FROM posts WHERE id = ?").get(dup.id) as unknown as PostRow;
     if (existing.status !== "published") {
       await processPost(dup.id);
     }
     await publishDbSnapshot().catch(() => {});
-    return d.prepare("SELECT * FROM posts WHERE id = ?").get(dup.id) as unknown as PostRow;
+    return await d.prepare("SELECT * FROM posts WHERE id = ?").get(dup.id) as unknown as PostRow;
   }
 
   // Fetch + extract (lazy parser; failure degrades to the same
@@ -624,7 +624,7 @@ export async function ingestOneOff(sourceUrl: string, category = "Manual"): Prom
   }
 
   const title = extracted.title || sourceUrl;
-  const r = d
+  const r = await d
     .prepare(
       `INSERT INTO posts (
          feed_id, guid, source_url, source_title, source_html, title, excerpt_text,
@@ -648,5 +648,5 @@ export async function ingestOneOff(sourceUrl: string, category = "Manual"): Prom
 
   await processPost(postId);
   await publishDbSnapshot().catch(() => {});
-  return d.prepare("SELECT * FROM posts WHERE id = ?").get(postId) as unknown as PostRow;
+  return await d.prepare("SELECT * FROM posts WHERE id = ?").get(postId) as unknown as PostRow;
 }

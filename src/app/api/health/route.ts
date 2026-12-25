@@ -26,14 +26,14 @@ export async function GET() {
     // before reporting counts (instrumentation normally beats us to it).
     await ensureDbReady();
     // Readiness: one cheap query that also proves WAL + integrity.
-    const feeds = db()
+    const feeds = await (await db())
       .prepare("SELECT COUNT(*) AS c FROM feeds WHERE active = 1")
       .get() as { c: number };
-    const posts = db()
+    const posts = await (await db())
       .prepare("SELECT COUNT(*) AS c FROM posts WHERE status = 'published'")
       .get() as { c: number };
 
-    const s = getSettings();
+    const s = await getSettings();
     const chain = s.rewriteProvider === "auto" ? [...AUTO_CHAIN] : [s.rewriteProvider];
 
     out.db = { reachable: true, active_feeds: feeds.c, published_posts: posts.c };

@@ -51,13 +51,13 @@ export interface NearDupResult {
  * recent published posts in the same category. Returns the strongest match.
  * `threshold` defaults to 0.75 (same-story, lightly reworded).
  */
-export function detectNearDup(
+export async function detectNearDup(
   post: PostRow,
   threshold = 0.75,
   limit = 15
-): NearDupResult {
-  const d = db();
-  const candidates = d
+): Promise<NearDupResult> {
+  const d = await db();
+  const candidates = await d
     .prepare(
       `SELECT id, title, content_html FROM posts
        WHERE status = 'published' AND category = ? AND id != ?

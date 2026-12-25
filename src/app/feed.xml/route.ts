@@ -14,8 +14,8 @@ function esc(s: string) {
 // The blog itself emits an RSS feed of its published posts — CyberSyn-style
 // syndication loop: your curated output becomes a source for others.
 export async function GET() {
-  const d = db();
-  const posts = d
+  const d = await db();
+  const posts = await d
     .prepare(
       `SELECT * FROM posts WHERE status = 'published' ORDER BY published_at DESC LIMIT 50`
     )

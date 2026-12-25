@@ -28,10 +28,10 @@ export default async function AdminAppDetailPage({
   await requireAdmin();
   const { id: idStr } = await params;
   const appId = parseInt(idStr, 10);
-  const d = db();
-  const app = d.prepare("SELECT * FROM apps WHERE id = ?").get(appId) as AppRow | undefined;
+  const d = await db();
+  const app = await d.prepare("SELECT * FROM apps WHERE id = ?").get(appId) as AppRow | undefined;
   if (!app) notFound();
-  const versions = d
+  const versions = await d
     .prepare("SELECT * FROM app_versions WHERE app_id = ? ORDER BY version_code DESC")
     .all(appId) as unknown as AppVersionRow[];
 

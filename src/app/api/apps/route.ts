@@ -11,11 +11,11 @@ export const dynamic = "force-dynamic";
 // the owner on 2026-12-23 — see docs/skills/27-store-v2-gate.md §6.)
 export async function GET(req: Request) {
   if (!isAuthed(req)) return err(401, "Not authenticated");
-  const d = db();
-  const apps = d
+  const d = await db();
+  const apps = await d
     .prepare("SELECT * FROM apps ORDER BY title ASC")
     .all() as unknown as Record<string, unknown>[];
-  const versions = d
+  const versions = await d
     .prepare("SELECT * FROM app_versions ORDER BY version_code DESC")
     .all() as unknown as Record<string, unknown>[];
   const byApp = new Map<number, Record<string, unknown>[]>();
@@ -44,16 +44,16 @@ export async function POST(req: Request) {
   const developer = String(body?.developer ?? "").trim().slice(0, 120) || null;
   const category = String(body?.category ?? "").trim().slice(0, 60) || null;
   const summary = String(body?.summary ?? "").trim().slice(0, 500) || null;
-  const d = db();
+  const d = await db();
   const ts = now();
   try {
-    const info = d
+    const info = await d
       .prepare(
         "INSERT INTO apps (package_name, title, developer, category, summary, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)"
       )
       .run(packageName, title, developer, category, summary, ts, ts);
     await syncDb();
-    const row = d
+    const row = await d
       .prepare("SELECT * FROM apps WHERE id = ?")
       .get(info.lastInsertRowid) as Record<string, unknown>;
     return NextResponse.json(row, { status: 201 });

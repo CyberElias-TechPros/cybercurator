@@ -7,9 +7,9 @@ export const dynamic = "force-dynamic";
 
 export default async function AdminAppsPage() {
   await requireAdmin();
-  const d = db();
-  const apps = d.prepare("SELECT * FROM apps ORDER BY title ASC").all() as unknown as AppRow[];
-  const versions = d
+  const d = await db();
+  const apps = await d.prepare("SELECT * FROM apps ORDER BY title ASC").all() as unknown as AppRow[];
+  const versions = await d
     .prepare("SELECT app_id, status FROM app_versions")
     .all() as unknown as Pick<AppVersionRow, "app_id" | "status">[];
 

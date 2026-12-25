@@ -49,11 +49,16 @@ function recordSyncError(message: string): void {
   // Surface persistence failures where the operator actually looks
   // (/admin/errors) instead of only the function console, where
   // serverless logs are easy to miss. Best-effort: never throw.
-  try {
-    db()
-      .prepare("INSERT INTO error_events (created_at, message, path, route) VALUES (?, ?, ?, ?)")
-      .run(Date.now(), message.slice(0, 500), "db-sync", "db-sync");
-  } catch { /* ignore */ }
+  // Fire-and-forget: the DB client is async now, but callers must not
+  // block (or fail) on this diagnostic write.
+  void (async () => {
+    try {
+      const d = await db();
+      await d
+        .prepare("INSERT INTO error_events (created_at, message, path, route) VALUES (?, ?, ?, ?)")
+        .run(Date.now(), message.slice(0, 500), "db-sync", "db-sync");
+    } catch { /* ignore */ }
+  })();
 }
 
 const MERGE_TABLES = ["feeds", "posts", "settings", "runs", "provider_stats", "schema_migrations", "apps", "app_versions", "error_events"] as const;
@@ -76,21 +81,21 @@ async function fetchSnapshotMeta(): Promise<{ sha256: string; bytes: number; at:
  * the old behaviour silently kept the local file and discarded everything
  * the remote snapshot had that this instance never saw (or vice versa).
  */
-function mergeSnapshotIntoLocal(snapshotFile: string, localFile: string): void {
+async function mergeSnapshotIntoLocal(snapshotFile: string, localFile: string): Promise<void> {
   const snap = new DatabaseSync(snapshotFile, { readOnly: true });
   try {
-    const local = db();
-    local.exec(`ATTACH DATABASE '${snapshotFile.replace(/'/g, "''")}' AS snap`);
+    const local = await db();
+    await local.exec(`ATTACH DATABASE '${snapshotFile.replace(/'/g, "''")}' AS snap`);
     try {
       for (const table of MERGE_TABLES) {
         try {
-          local.exec(`INSERT OR IGNORE INTO main.${table} SELECT * FROM snap.${table}`);
+          await local.exec(`INSERT OR IGNORE INTO main.${table} SELECT * FROM snap.${table}`);
         } catch (e) {
           console.warn(`[db-sync] merge of table ${table} skipped: ${(e as Error).message}`);
         }
       }
     } finally {
-      local.exec("DETACH DATABASE snap");
+      await local.exec("DETACH DATABASE snap");
     }
   } finally {
     snap.close();
@@ -155,7 +160,7 @@ export function ensureDbReady(): Promise<void> {
         const tmpSnap = file.replace(/\.db$/, "-restore.db");
         fs.writeFileSync(tmpSnap, bytes);
         try {
-          mergeSnapshotIntoLocal(tmpSnap, file);
+          await mergeSnapshotIntoLocal(tmpSnap, file);
           console.log(`[db-sync] merged R2 snapshot into local DB (${bytes.length} bytes)`);
         } finally {
           try { fs.unlinkSync(tmpSnap); } catch { /* ignore */ }
@@ -191,7 +196,7 @@ async function mergeRemoteIntoLocal(): Promise<boolean> {
     const tmpSnap = file.replace(/\.db$/, "-restore.db");
     fs.writeFileSync(tmpSnap, bytes);
     try {
-      mergeSnapshotIntoLocal(tmpSnap, file);
+      await mergeSnapshotIntoLocal(tmpSnap, file);
     } finally {
       try { fs.unlinkSync(tmpSnap); } catch { /* ignore */ }
     }
@@ -207,16 +212,16 @@ async function publishOnce(): Promise<boolean> {
   if (!dbSyncEnabled()) return true; // local FS is already persistent
   try {
     await ensureDbReady();
-    const makeSnapshot = (): Buffer => {
+    const makeSnapshot = async (): Promise<Buffer> => {
       const tmp = localDbFile().replace(/\.db$/, "-snapshot.db");
-      db().exec(`VACUUM INTO '${tmp.replace(/'/g, "''")}'`);
+      await (await db()).exec(`VACUUM INTO '${tmp.replace(/'/g, "''")}'`);
       try {
         return fs.readFileSync(tmp);
       } finally {
         try { fs.unlinkSync(tmp); } catch { /* ignore */ }
       }
     };
-    let bytes = makeSnapshot();
+    let bytes = await makeSnapshot();
     // Lost-update guard: if the remote snapshot changed since this
     // process last restored/published (another instance won the race),
     // merge it in and publish the union instead of overwriting blindly.
@@ -241,7 +246,7 @@ async function publishOnce(): Promise<boolean> {
     if (remoteUnknown || (remote && remote.sha256 !== knownRemoteSha)) {
       console.warn("[db-sync] remote snapshot changed externally — merging and retrying publish");
       if (await mergeRemoteIntoLocal()) {
-        bytes = makeSnapshot();
+        bytes = await makeSnapshot();
       } else {
         lastPublish = { ok: false, at: Date.now(), error: "remote snapshot changed externally (lost-update guard)" };
         recordSyncError("[db-sync] publish skipped: remote snapshot changed externally (lost-update guard)");

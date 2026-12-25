@@ -14,7 +14,7 @@ export async function GET(req: Request) {
   const offset = Math.max(0, parseInt(url.searchParams.get("offset") ?? "0", 10) || 0);
   const feedId = url.searchParams.get("feed_id");
   const q = url.searchParams.get("q");
-  const d = db();
+  const d = await db();
 
   const where: string[] = [];
   const params: (string | number)[] = [];
@@ -27,7 +27,7 @@ export async function GET(req: Request) {
   }
   const whereSql = where.length ? where.join(" AND ") : "1";
 
-  const rows = d
+  const rows = await d
     .prepare(
       `SELECT p.*, f.name AS feed_name
        FROM posts p

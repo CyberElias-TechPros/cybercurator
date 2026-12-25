@@ -3,13 +3,23 @@ import fs from "node:fs";
 import os from "node:os";
 import { randomUUID } from "node:crypto";
 
-// ─── Single, process-wide SQLite handle ─────────────────────────────────
-// Driver: the built-in `node:sqlite` (zero deps, available Node 22.5+/
-// 23.4+/24+). Resolved at RUNTIME so it is never bundled. An optional
-// `better-sqlite3` native fallback is only tried if `node:sqlite` is
-// missing from the runtime; it is NOT a declared dependency, so builds
-// never compile its native addon (which fails on newer Vercel Node).
-// Both expose the same tiny surface we use: exec / prepare().get/.all/.run.
+// ─── Async DB abstraction ───────────────────────────────────────────────
+// One async interface (`db()`) over pluggable backends. The SQLite backend
+// below (node:sqlite file under DATA_DIR, durability on serverless via the
+// R2 snapshot sync in db-sync.ts) is the default; the interface is shaped so
+// a hosted-SQL backend (Cloudflare D1 over its REST API) can slot in behind
+// `DB_DRIVER=d1` without call sites changing again. All callers `await`:
+//   const d = await db();
+//   const rows = await d.prepare("...").all(...) as Row[];
+//   await d.prepare("...").run(...);
+//   await d.exec("...");
+// Statement results mirror node:sqlite's shapes (run → {changes,
+// lastInsertRowid} as plain numbers).
+//
+// Driver resolution (SQLite backend): resolved at RUNTIME so it is never
+// bundled. An optional `better-sqlite3` native fallback is only tried if
+// `node:sqlite` is missing; it is NOT a declared dependency, so builds never
+// compile its native addon (which fails on newer Vercel Node).
 //
 // Where the DB file lives: an explicit DATA_DIR wins; on Vercel the project
 // directory is read-only and only /tmp is writable (state survives across
@@ -34,6 +44,22 @@ function resolveDataDir(): string {
 }
 export const DATA_DIR = resolveDataDir();
 
+export interface RunResult {
+  changes: number;
+  lastInsertRowid: number;
+}
+
+export interface Statement {
+  get(...params: unknown[]): Promise<unknown>;
+  all(...params: unknown[]): Promise<unknown[]>;
+  run(...params: unknown[]): Promise<RunResult>;
+}
+
+export interface Db {
+  prepare(sql: string): Statement;
+  exec(sql: string): Promise<void>;
+}
+
 type DbLike = {
   exec(sql: string): unknown;
   prepare(sql: string): {
@@ -43,7 +69,26 @@ type DbLike = {
   };
 };
 
-let _db: DbLike | null = null;
+/** node:sqlite handle behind the async Db interface (sync calls, wrapped). */
+class SqliteDb implements Db {
+  constructor(private readonly raw: DbLike) {}
+
+  prepare(sql: string): Statement {
+    const stmt = this.raw.prepare(sql);
+    return {
+      get: async (...params: unknown[]) => stmt.get(...params),
+      all: async (...params: unknown[]) => stmt.all(...params),
+      run: async (...params: unknown[]): Promise<RunResult> => {
+        const r = stmt.run(...params);
+        return { changes: Number(r.changes), lastInsertRowid: Number(r.lastInsertRowid) };
+      },
+    };
+  }
+
+  async exec(sql: string): Promise<void> {
+    this.raw.exec(sql);
+  }
+}
 
 function openDriver(file: string): DbLike {
   // eslint-disable-next-line @typescript-eslint/no-require-imports -- driver resolved at runtime, never bundled (see below)
@@ -55,18 +100,18 @@ function openDriver(file: string): DbLike {
     // fall through to the native fallback.
     const mod = r("node:sqlite") as { DatabaseSync?: new (p: string, o?: { open?: boolean }) => DbLike };
     if (mod.DatabaseSync) {
-      _db = new mod.DatabaseSync(file, { open: true });
+      const handle = new mod.DatabaseSync(file, { open: true });
       console.log("[db] driver: node:sqlite");
-      return _db;
+      return handle;
     }
   } catch { /* older Node: node:sqlite unavailable */ }
   try {
     // Optional fallback only (undeclared dependency). Present in some
     // self-hosted environments; never installed on Vercel.
     const BetterSqlite3 = r("better-sqlite3") as { new (p: string): DbLike };
-    _db = new BetterSqlite3(file);
+    const handle = new BetterSqlite3(file);
     console.log("[db] driver: better-sqlite3 fallback");
-    return _db;
+    return handle;
   } catch {
     throw new Error(
       "No SQLite driver available: runtime lacks node:sqlite and better-sqlite3 is not installed. " +
@@ -75,29 +120,46 @@ function openDriver(file: string): DbLike {
   }
 }
 
-export function db(): DbLike {
-  if (_db) return _db;
+let ready: Promise<Db> | null = null;
+
+async function initDb(): Promise<Db> {
   const file = path.join(DATA_DIR, "cybercurator.db");
-  _db = openDriver(file);
-  _db!.exec("PRAGMA journal_mode = WAL;");
-  _db!.exec("PRAGMA foreign_keys = ON;");
-  _db!.exec("PRAGMA busy_timeout = 5000;");
-  _db!.exec("PRAGMA synchronous = NORMAL;");
-  migrate(_db!);
-  return _db;
+  const raw = openDriver(file);
+  raw.exec("PRAGMA journal_mode = WAL;");
+  raw.exec("PRAGMA foreign_keys = ON;");
+  raw.exec("PRAGMA busy_timeout = 5000;");
+  raw.exec("PRAGMA synchronous = NORMAL;");
+  const handle = new SqliteDb(raw);
+  await migrate(handle);
+  return handle;
 }
 
-/** The live handle, for VACUUM INTO in db-sync (call db() first). */
-export function driver(): DbLike {
-  return db()!;
+/**
+ * The process-wide DB client. The first call opens the backend and runs
+ * migrations; concurrent/later callers share the same promise. A failed
+ * init clears the cache so the next call can retry (e.g. transient FS or
+ * driver errors) instead of poisoning the process forever.
+ *
+ * Serverless snapshot restore (db-sync) must complete BEFORE first use on
+ * the SQLite backend — entrypoints await `ensureDbReady()` (see
+ * instrumentation.ts / pipeline) exactly as before.
+ */
+export function db(): Promise<Db> {
+  if (!ready) {
+    ready = initDb().catch((e) => {
+      ready = null;
+      throw e;
+    });
+  }
+  return ready;
 }
 
 // ─── Schema ────────────────────────────────────────────────────────────────
 // Migration strategy: idempotent CREATE TABLE IF NOT EXISTS + additive
 // ALTER TABLE ... ADD COLUMN guarded by a migrations table so each column is
 // only added once. This keeps upgrades non-destructive.
-function migrate(database: DbLike) {
-  database.exec(`
+async function migrate(database: Db) {
+  await database.exec(`
     CREATE TABLE IF NOT EXISTS schema_migrations (
       id    TEXT PRIMARY KEY,
       applied_at INTEGER NOT NULL
@@ -223,16 +285,16 @@ function migrate(database: DbLike) {
 
   // Additive column migrations (idempotent).
   const applied = new Set(
-    (database.prepare("SELECT id FROM schema_migrations").all() as { id: string }[]).map((r) => r.id)
+    ((await database.prepare("SELECT id FROM schema_migrations").all()) as { id: string }[]).map((r) => r.id)
   );
   const feedColumns = new Set(
-    (database.prepare("PRAGMA table_info(feeds)").all() as { name: string }[]).map((r) => r.name)
+    ((await database.prepare("PRAGMA table_info(feeds)").all()) as { name: string }[]).map((r) => r.name)
   );
-  const addFeedColumn = (id: string, column: string, sql: string) => {
+  const addFeedColumn = async (id: string, column: string, sql: string) => {
     if (applied.has(id) || feedColumns.has(column)) return;
     try {
-      database.exec(sql);
-      database.prepare("INSERT INTO schema_migrations (id, applied_at) VALUES (?, ?)").run(id, Date.now());
+      await database.exec(sql);
+      await database.prepare("INSERT INTO schema_migrations (id, applied_at) VALUES (?, ?)").run(id, Date.now());
       feedColumns.add(column);
     } catch (e) {
       // If the column already exists (concurrent boot), ignore.
@@ -240,43 +302,43 @@ function migrate(database: DbLike) {
     }
   };
 
-  addFeedColumn("v2_feed_preferred_provider", "preferred_provider", "ALTER TABLE feeds ADD COLUMN preferred_provider TEXT;");
-  addFeedColumn("v3_feed_lock_at", "locked_at", "ALTER TABLE feeds ADD COLUMN locked_at INTEGER;");
-  addFeedColumn("v3_feed_lock_by", "locked_by", "ALTER TABLE feeds ADD COLUMN locked_by TEXT;");
+  await addFeedColumn("v2_feed_preferred_provider", "preferred_provider", "ALTER TABLE feeds ADD COLUMN preferred_provider TEXT;");
+  await addFeedColumn("v3_feed_lock_at", "locked_at", "ALTER TABLE feeds ADD COLUMN locked_at INTEGER;");
+  await addFeedColumn("v3_feed_lock_by", "locked_by", "ALTER TABLE feeds ADD COLUMN locked_by TEXT;");
 
   const postColumns = new Set(
-    (database.prepare("PRAGMA table_info(posts)").all() as { name: string }[]).map((r) => r.name)
+    ((await database.prepare("PRAGMA table_info(posts)").all()) as { name: string }[]).map((r) => r.name)
   );
-  const addPostColumn = (id: string, column: string, sql: string) => {
+  const addPostColumn = async (id: string, column: string, sql: string) => {
     if (applied.has(id) || postColumns.has(column)) return;
     try {
-      database.exec(sql);
-      database.prepare("INSERT INTO schema_migrations (id, applied_at) VALUES (?, ?)").run(id, Date.now());
+      await database.exec(sql);
+      await database.prepare("INSERT INTO schema_migrations (id, applied_at) VALUES (?, ?)").run(id, Date.now());
       postColumns.add(column);
     } catch (e) {
       console.warn(`[db] migration ${id} skipped: ${(e as Error).message}`);
     }
   };
-  addPostColumn("v4_post_view_count", "view_count", "ALTER TABLE posts ADD COLUMN view_count INTEGER NOT NULL DEFAULT 0;");
-  addPostColumn("v5_post_og_image_640", "og_image_640", "ALTER TABLE posts ADD COLUMN og_image_640 TEXT;");
-  addPostColumn("v6_post_og_image_1280", "og_image_1280", "ALTER TABLE posts ADD COLUMN og_image_1280 TEXT;");
-  database.exec(`CREATE INDEX IF NOT EXISTS idx_posts_views ON posts(status, view_count DESC);`);
+  await addPostColumn("v4_post_view_count", "view_count", "ALTER TABLE posts ADD COLUMN view_count INTEGER NOT NULL DEFAULT 0;");
+  await addPostColumn("v5_post_og_image_640", "og_image_640", "ALTER TABLE posts ADD COLUMN og_image_640 TEXT;");
+  await addPostColumn("v6_post_og_image_1280", "og_image_1280", "ALTER TABLE posts ADD COLUMN og_image_1280 TEXT;");
+  await database.exec(`CREATE INDEX IF NOT EXISTS idx_posts_views ON posts(status, view_count DESC);`);
 
   const appVersionColumns = new Set(
-    (database.prepare("PRAGMA table_info(app_versions)").all() as { name: string }[]).map((r) => r.name)
+    ((await database.prepare("PRAGMA table_info(app_versions)").all()) as { name: string }[]).map((r) => r.name)
   );
-  const addAppVersionColumn = (id: string, column: string, sql: string) => {
+  const addAppVersionColumn = async (id: string, column: string, sql: string) => {
     if (applied.has(id) || appVersionColumns.has(column)) return;
     try {
-      database.exec(sql);
-      database.prepare("INSERT INTO schema_migrations (id, applied_at) VALUES (?, ?)").run(id, Date.now());
+      await database.exec(sql);
+      await database.prepare("INSERT INTO schema_migrations (id, applied_at) VALUES (?, ?)").run(id, Date.now());
       appVersionColumns.add(column);
     } catch (e) {
       console.warn(`[db] migration ${id} skipped: ${(e as Error).message}`);
     }
   };
-  addAppVersionColumn("v7_app_version_storage_key", "storage_key", "ALTER TABLE app_versions ADD COLUMN storage_key TEXT;");
-  addAppVersionColumn("v8_app_version_file_name", "file_name", "ALTER TABLE app_versions ADD COLUMN file_name TEXT;");
+  await addAppVersionColumn("v7_app_version_storage_key", "storage_key", "ALTER TABLE app_versions ADD COLUMN storage_key TEXT;");
+  await addAppVersionColumn("v8_app_version_file_name", "file_name", "ALTER TABLE app_versions ADD COLUMN file_name TEXT;");
 }
 
 // ─── Convenience row types ────────────────────────────────────────────────
@@ -370,15 +432,16 @@ export const now = () => Date.now();
  * actually served recent posts and their success / rate-limit failure rates.
  * Best-effort: a stats write failure must never block the curation pipeline.
  */
-export function recordProviderStat(
+export async function recordProviderStat(
   provider: string,
   model: string | null,
   status: "ok" | "error",
   ms: number | null = null,
   detail: string | null = null
-) {
+): Promise<void> {
   try {
-    const stmt = db().prepare(
+    const d = await db();
+    const stmt = d.prepare(
       `INSERT OR IGNORE INTO provider_stats (provider, model, status, ms, detail, created_at)
        VALUES (?, ?, ?, ?, ?, ?)`
     );
@@ -386,8 +449,8 @@ export function recordProviderStat(
     // rows from a fast fallback chain; nudge the timestamp until it sticks.
     let ts = Date.now();
     for (let attempt = 0; attempt < 10; attempt++) {
-      const r = stmt.run(provider, model, status, ms, detail, ts);
-      if (Number(r.changes) > 0) break;
+      const r = await stmt.run(provider, model, status, ms, detail, ts);
+      if (r.changes > 0) break;
       ts++;
     }
   } catch {
@@ -401,17 +464,17 @@ export function recordProviderStat(
  * provider stats older than 90 days, and discarded posts older than 90 days.
  * Returns the number of rows removed (best-effort).
  */
-export function purgeRetentionData(): number {
+export async function purgeRetentionData(): Promise<number> {
   try {
-    const d = db();
+    const d = await db();
     const t = Date.now();
     const day = 24 * 60 * 60 * 1000;
     let removed = 0;
-    removed += Number(d.prepare("DELETE FROM runs WHERE status != 'running' AND started_at < ?").run(t - 30 * day).changes);
-    removed += Number(d.prepare("DELETE FROM provider_stats WHERE created_at < ?").run(t - 90 * day).changes);
-    removed += Number(
-      d.prepare("DELETE FROM posts WHERE status = 'discarded' AND updated_at < ?").run(t - 90 * day).changes
-    );
+    removed += (await d.prepare("DELETE FROM runs WHERE status != 'running' AND started_at < ?").run(t - 30 * day)).changes;
+    removed += (await d.prepare("DELETE FROM provider_stats WHERE created_at < ?").run(t - 90 * day)).changes;
+    removed += (
+      await d.prepare("DELETE FROM posts WHERE status = 'discarded' AND updated_at < ?").run(t - 90 * day)
+    ).changes;
     if (removed > 0) console.log(`[db] retention purge removed ${removed} stale rows`);
     return removed;
   } catch {
@@ -431,4 +494,3 @@ export function instanceId(): string {
   }
   return g.__ccInstance;
 }
-

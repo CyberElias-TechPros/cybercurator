@@ -67,7 +67,7 @@ export interface ProbeResult {
  * reachability from the host before committing a feed to a run.
  */
 export async function probeProviders(): Promise<ProbeResult> {
-  const s = getSettings();
+  const s = await getSettings();
   const out: ProviderStatus[] = [];
 
   const push = (p: string, state: string, detail: string, ms: number | null = null, lbl?: string) =>

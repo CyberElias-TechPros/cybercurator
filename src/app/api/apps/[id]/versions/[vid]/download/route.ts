@@ -25,7 +25,7 @@ export async function GET(
   const vid = parseInt(vidStr, 10);
   if (!appId || !vid) return err(400, "Bad app/version id");
 
-  const ver = db()
+  const ver = await (await db())
     .prepare("SELECT * FROM app_versions WHERE id = ? AND app_id = ?")
     .get(vid, appId) as AppVersionRow | undefined;
   if (!ver || ver.status !== "approved" || !ver.storage_key)

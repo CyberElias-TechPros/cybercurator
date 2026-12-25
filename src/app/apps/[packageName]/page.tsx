@@ -24,7 +24,7 @@ export async function generateMetadata({
   params: Promise<{ packageName: string }>;
 }) {
   const { packageName } = await params;
-  const app = db()
+  const app = await (await db())
     .prepare("SELECT title, summary FROM apps WHERE package_name = ?")
     .get(decodeURIComponent(packageName)) as Pick<AppRow, "title" | "summary"> | undefined;
   if (!app) return { title: "APK download" };
@@ -42,15 +42,15 @@ export default async function AppDetailPage({
   params: Promise<{ packageName: string }>;
 }) {
   const { packageName } = await params;
-  const d = db();
-  const app = d
+  const d = await db();
+  const app = await d
     .prepare("SELECT * FROM apps WHERE package_name = ?")
     .get(decodeURIComponent(packageName)) as AppRow | undefined;
   if (!app) notFound();
 
   // Public surface: operator-approved versions only. Quarantined and
   // rejected versions never render here (and their downloads 404).
-  const versions = d
+  const versions = await d
     .prepare(
       "SELECT * FROM app_versions WHERE app_id = ? AND status = 'approved' ORDER BY version_code DESC"
     )
