@@ -4,6 +4,7 @@ import { DatabaseSync } from "node:sqlite";
 import { createHash, createHmac } from "node:crypto";
 import { db, DATA_DIR } from "./db";
 import { safeFetch } from "./ssrf";
+import { isD1Backend } from "./d1";
 
 /**
  * DB persistence for ephemeral (serverless) filesystems.
@@ -104,6 +105,11 @@ async function mergeSnapshotIntoLocal(snapshotFile: string, localFile: string): 
 }
 
 export function dbSyncEnabled(): boolean {
+  // On the D1 backend there is no local file to snapshot: D1 itself is
+  // durable and shared, so restore/publish are skipped entirely. (The
+  // copy-over migration endpoint still reads the last R2 snapshot via
+  // downloadSnapshotBytes below, before DB_DRIVER is flipped.)
+  if (isD1Backend()) return false;
   const flag = process.env.DB_SYNC;
   if (flag === "1") return true;
   if (flag === "0") return false;
@@ -443,6 +449,17 @@ async function r2Get(key: string): Promise<Buffer | null> {
     }
   }
   return Buffer.concat(chunks);
+}
+
+/**
+ * Download the current R2 snapshot bytes (null when no snapshot exists).
+ * Used by the D1 copy-over migration endpoint to source the copy from the
+ * canonical snapshot. Deliberately NOT gated on dbSyncEnabled(): the
+ * migration runs while D1 is configured but not yet the live backend, and
+ * may re-run (with force) after cutover to re-copy from the snapshot.
+ */
+export async function downloadSnapshotBytes(): Promise<Buffer | null> {
+  return r2Get(SNAPSHOT_KEY);
 }
 
 async function r2Put(key: string, body: Buffer, contentType: string): Promise<void> {
