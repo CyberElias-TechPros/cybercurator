@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { siteBaseUrl, stringifyJsonLd } from "@/lib/utils";
 import { ServiceWorkerRegister } from "@/components/ServiceWorkerRegister";
+import { Analytics } from "@vercel/analytics/next";
 // Self-hosted fonts (Fontsource). Deliberately NOT next/font/google: that
 // fetches from Google's CDN at build time, so builds fail without network
 // access to fonts.gstatic.com. Fontsource ships the woff2 files locally
@@ -138,6 +139,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <a href="#main-content" className="skip-link">Skip to content</a>
         <ServiceWorkerRegister />
         {children}
+        <Analytics />
       </body>
     </html>
   );
